@@ -10,7 +10,8 @@
  * consumer project from the nearest package.json.
  *
  * Two layers:
- *   1. Unit tests for `detectJestGlobalPackage` over temp package.json fixtures.
+ *   1. Unit tests for `detectJestGlobalPackage` / `detectJestGlobals` over temp
+ *      package.json fixtures.
  *   2. End-to-end: load the shipped flat config as a project rooted in a
  *      fixture directory (process.cwd() is what the config reads at module
  *      load), lint real Jest-style and Vitest-style test files, and assert no
@@ -35,9 +36,13 @@ import {
 } from 'vitest';
 
 // eslint-disable-next-line import-x/no-relative-packages, import-x/no-relative-parent-imports -- the module under test lives in the sibling configs/ package
-import { detectJestGlobalPackage } from '../configs/eslint-config/jest-global-package.js';
+import {
+  detectJestGlobalPackage,
+  detectJestGlobals,
+} from '../configs/eslint-config/jest-global-package.js';
 
 const REQUIRE_HOOK_RULE = 'jest/require-hook';
+const PREFER_IMPORTING_RULE = 'jest/prefer-importing-jest-globals';
 
 const rootDir = join(import.meta.dirname, '..');
 const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
@@ -201,6 +206,39 @@ describe('detectJestGlobalPackage', () => {
     expect(detectJestGlobalPackage(directory)).toBe('@jest/globals');
   });
 
+  it.each([
+    [{ devDependencies: { '@jest/globals': '^30' } }, true, '@jest/globals'],
+    [
+      { devDependencies: { '@jest/globals': '^30', vitest: '^4' } },
+      true,
+      '@jest/globals',
+    ],
+    [{ devDependencies: { vitest: '^4' } }, false, 'vitest'],
+    [{ devDependencies: { jest: '^30' } }, false, '@jest/globals'],
+    [{ devDependencies: {} }, false, '@jest/globals'],
+    ['{ malformed', false, '@jest/globals'],
+  ])(
+    'detectJestGlobals reports declaresJestGlobals only when @jest/globals is declared (%j)',
+    (packageJson, declaresJestGlobals, globalPackage) => {
+      const directory = project(
+        `globals-${JSON.stringify(packageJson)}`,
+        packageJson,
+      );
+
+      expect(detectJestGlobals(directory)).toStrictEqual({
+        declaresJestGlobals,
+        globalPackage,
+      });
+    },
+  );
+
+  it('detectJestGlobals falls back without throwing when there is no package.json', () => {
+    expect(detectJestGlobals(project('globals-missing'))).toStrictEqual({
+      declaresJestGlobals: false,
+      globalPackage: '@jest/globals',
+    });
+  });
+
   it('defaults startDir to process.cwd()', () => {
     const directory = project('cwd', { devDependencies: { vitest: '^4' } });
     vi.spyOn(process, 'cwd').mockReturnValue(directory);
@@ -209,7 +247,7 @@ describe('detectJestGlobalPackage', () => {
   });
 });
 
-describe('jest/require-hook with the shipped flat config', () => {
+describe('jest rules with the shipped flat config', () => {
   const jestTestFile = [
     "import { beforeEach, describe, expect, it } from '@jest/globals';",
     '',
@@ -228,6 +266,9 @@ describe('jest/require-hook with the shipped flat config', () => {
   ].join('\n');
 
   const vitestTestFile = jestTestFile.replace('@jest/globals', 'vitest');
+
+  // Same test with no import at all: relies on injected globals.
+  const globalsTestFile = jestTestFile.split('\n').slice(2).join('\n');
 
   // Not a hook, not inside a describe: the rule must still fire on this, so a
   // "zero hits" result cannot come from the rule being switched off.
@@ -271,14 +312,25 @@ describe('jest/require-hook with the shipped flat config', () => {
       overrideConfig: config,
       overrideConfigFile: true,
     });
-    const lint = async (relativePath, content) => {
+    const fixer = new ESLint({
+      cwd: directory,
+      fix: true,
+      overrideConfig: config,
+      overrideConfigFile: true,
+    });
+    const run = async (instance, relativePath, content) => {
       // typescript-eslint's `project` lookup needs the file on disk.
       const filePath = join(directory, relativePath);
       writeFileSync(filePath, content, 'utf8');
-      const [result] = await eslint.lintText(content, { filePath });
-      return result.messages;
+      const [result] = await instance.lintText(content, { filePath });
+      return result;
     };
-    return { config, directory, lint };
+    const lint = async (relativePath, content) =>
+      (await run(eslint, relativePath, content)).messages;
+    // Output of a `--fix` pass (the source text when nothing was fixed).
+    const fix = async (relativePath, content) =>
+      (await run(fixer, relativePath, content)).output ?? content;
+    return { config, directory, fix, lint };
   };
 
   const requireHook = (messages) =>
@@ -299,6 +351,9 @@ describe('jest/require-hook with the shipped flat config', () => {
     projects.vitest = await createProject('vitest-project', {
       vitest: '^4.0.0',
     });
+    projects.plainJest = await createProject('plain-jest-project', {
+      jest: '^30.0.0',
+    });
 
     // Pay the one-time plugin / TypeScript program cost here, under
     // hookTimeout, instead of inside the first test.
@@ -306,6 +361,14 @@ describe('jest/require-hook with the shipped flat config', () => {
     await projects.jest.lint('warmup.test.ts', 'export const warmup = 1;\n');
     await projects.vitest.lint('warmup.test.js', 'export const warmup = 1;\n');
     await projects.vitest.lint('warmup.test.ts', 'export const warmup = 1;\n');
+    await projects.plainJest.lint(
+      'warmup.test.js',
+      'export const warmup = 1;\n',
+    );
+    await projects.plainJest.lint(
+      'warmup.test.ts',
+      'export const warmup = 1;\n',
+    );
   }, 240_000);
 
   afterAll(() => {
@@ -363,4 +426,46 @@ describe('jest/require-hook with the shipped flat config', () => {
 
     expect(requireHook(messages)).toHaveLength(1);
   });
+
+  // eslint-plugin-jest's prefer-importing-jest-globals autofix hardcodes
+  // `from '@jest/globals'` whatever settings.jest.globalPackage says, so it is
+  // only on for projects that declare @jest/globals.
+  const preferImporting = (messages) =>
+    messages.filter((message) => message.ruleId === PREFER_IMPORTING_RULE);
+
+  it.each(['js', 'ts'])(
+    'does not report or inject @jest/globals in a Vitest-globals project (.test.%s)',
+    async (extension) => {
+      const file = `globals.test.${extension}`;
+      const messages = await projects.vitest.lint(file, globalsTestFile);
+      const fixed = await projects.vitest.fix(file, globalsTestFile);
+
+      expect(preferImporting(messages)).toStrictEqual([]);
+      expect(fixed).not.toContain('@jest/globals');
+    },
+  );
+
+  it.each(['js', 'ts'])(
+    'does not report or inject @jest/globals in a jest project that does not declare it (.test.%s)',
+    async (extension) => {
+      const file = `globals.test.${extension}`;
+      const messages = await projects.plainJest.lint(file, globalsTestFile);
+      const fixed = await projects.plainJest.fix(file, globalsTestFile);
+
+      expect(preferImporting(messages)).toStrictEqual([]);
+      expect(fixed).not.toContain('@jest/globals');
+    },
+  );
+
+  it.each(['js', 'ts'])(
+    'reports an un-imported describe when @jest/globals is declared (.test.%s)',
+    async (extension) => {
+      const messages = await projects.jest.lint(
+        `globals.test.${extension}`,
+        globalsTestFile,
+      );
+
+      expect(preferImporting(messages).length).toBeGreaterThan(0);
+    },
+  );
 });

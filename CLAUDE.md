@@ -110,6 +110,7 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **`unicorn/prefer-spread`** — spread doesn't work on all iterable/array-like types
 - **`import-x/consistent-type-specifier-style`** — autofix conflicts with `@typescript-eslint/consistent-type-imports`, creates invalid `import X, type { Y }` syntax
 - **`unicorn/no-null`** — null is fundamental to React refs, state, DOM APIs, JSON
+- **`jest/prefer-importing-jest-globals`** — its autofix always imports from `'@jest/globals'` whatever `settings.jest.globalPackage` says, so on Vitest-globals repos it injects a broken import and on plain-`jest` repos an undeclared one. `overrides.js` turns it on only when the project declares `@jest/globals` (`detectJestGlobals().declaresJestGlobals`), after the `flat/all` spread.
 
 ## Common Mistakes to Avoid
 

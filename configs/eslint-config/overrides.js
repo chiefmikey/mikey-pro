@@ -15,10 +15,11 @@ import * as jsoncParser from 'jsonc-eslint-parser';
 import * as tomlParser from 'toml-eslint-parser';
 import * as yamlParser from 'yaml-eslint-parser';
 
-import { detectJestGlobalPackage } from './jest-global-package.js';
+import { detectJestGlobals } from './jest-global-package.js';
 
 // Computed once at module load from the consumer's nearest package.json
-const jestGlobalPackage = detectJestGlobalPackage();
+const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
+  detectJestGlobals();
 
 // TypeScript configuration
 export const ts = {
@@ -414,6 +415,10 @@ export const jestJs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
+    // The autofix always imports from '@jest/globals' regardless of globalPackage,
+    // so only enable it when the project declares that package (else it injects
+    // a broken or undeclared import into Vitest-globals / plain-jest repos).
+    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
     // Jest DOM rules for testing-library assertions
     'jest-dom/prefer-checked': 'error',
     'jest-dom/prefer-enabled-disabled': 'error',
@@ -485,6 +490,10 @@ export const jestTs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
+    // The autofix always imports from '@jest/globals' regardless of globalPackage,
+    // so only enable it when the project declares that package (else it injects
+    // a broken or undeclared import into Vitest-globals / plain-jest repos).
+    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
     // Jest DOM rules for testing-library assertions
     'jest-dom/prefer-checked': 'error',
     'jest-dom/prefer-enabled-disabled': 'error',

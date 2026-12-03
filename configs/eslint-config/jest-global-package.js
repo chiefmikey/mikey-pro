@@ -54,35 +54,51 @@ const collectDeclaredNames = (packageJson) => {
 };
 
 /**
- * Pick the `settings.jest.globalPackage` value for the project at `startDirectory`.
+ * Resolve the jest-globals settings for the project at `startDirectory`.
  *
  * Reads the nearest package.json (walking up) across dependencies,
- * devDependencies, peerDependencies and optionalDependencies. Precedence:
- * '@jest/globals' declared -> '@jest/globals'; else 'vitest' declared ->
- * 'vitest'; else 'jest' declared -> '@jest/globals'; else the plugin default
- * ('@jest/globals'). Never throws: a missing, unreadable or malformed
- * package.json falls back to the default.
+ * devDependencies, peerDependencies and optionalDependencies. `globalPackage`
+ * precedence: '@jest/globals' declared -> '@jest/globals'; else 'vitest'
+ * declared -> 'vitest'; else 'jest' declared -> '@jest/globals'; else the
+ * plugin default ('@jest/globals'). `declaresJestGlobals` is true only when
+ * '@jest/globals' is explicitly declared; `jest/prefer-importing-jest-globals`
+ * hardcodes that package in its autofix, so it must only be on then. Never
+ * throws: a missing, unreadable or malformed package.json falls back to the
+ * default package and `declaresJestGlobals: false`.
  * @param {string} [startDirectory] Directory to start the upward search from
- * @returns {string} The globalPackage value
+ * @returns {{ globalPackage: string, declaresJestGlobals: boolean }}
  */
-export const detectJestGlobalPackage = (startDirectory = process.cwd()) => {
+export const detectJestGlobals = (startDirectory = process.cwd()) => {
+  const fallback = {
+    declaresJestGlobals: false,
+    globalPackage: DEFAULT_JEST_GLOBAL_PACKAGE,
+  };
   try {
     const packageJsonPath = findPackageJsonPath(startDirectory);
     if (packageJsonPath === null) {
-      return DEFAULT_JEST_GLOBAL_PACKAGE;
+      return fallback;
     }
     const declared = collectDeclaredNames(
       JSON.parse(readFileSync(packageJsonPath, 'utf8')),
     );
     if (declared.has('@jest/globals')) {
-      return '@jest/globals';
+      return { declaresJestGlobals: true, globalPackage: '@jest/globals' };
     }
     if (declared.has('vitest')) {
-      return 'vitest';
+      return { declaresJestGlobals: false, globalPackage: 'vitest' };
     }
     // 'jest' alone (or nothing declared) -> '@jest/globals', the plugin default
-    return DEFAULT_JEST_GLOBAL_PACKAGE;
+    return fallback;
   } catch {
-    return DEFAULT_JEST_GLOBAL_PACKAGE;
+    return fallback;
   }
 };
+
+/**
+ * Pick the `settings.jest.globalPackage` value for the project at `startDirectory`.
+ * Thin wrapper over {@link detectJestGlobals}; never throws.
+ * @param {string} [startDirectory] Directory to start the upward search from
+ * @returns {string} The globalPackage value
+ */
+export const detectJestGlobalPackage = (startDirectory = process.cwd()) =>
+  detectJestGlobals(startDirectory).globalPackage;
