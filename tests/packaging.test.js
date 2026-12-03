@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { describe, expect, it } from '@jest/globals';
 import { ESLint } from 'eslint';
 
 const rootDir = join(import.meta.dirname, '..');
@@ -32,11 +33,11 @@ const frameworkConfigs = [
   'eslint-config-angular',
 ];
 
-function getConfigPkgJsonPath(pkgName) {
-  if (pkgName === 'mikey-pro') {
+function getConfigPackageJsonPath(packageName) {
+  if (packageName === 'mikey-pro') {
     return join(rootDir, 'configs', 'package.json');
   }
-  return join(rootDir, 'configs', pkgName, 'package.json');
+  return join(rootDir, 'configs', packageName, 'package.json');
 }
 
 describe('Packaging & Publishing', () => {
@@ -63,19 +64,19 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should not have file: references in dependencies of publishable packages', () => {
-    for (const pkgName of allPublishablePkgs) {
-      const pkgJsonPath = getConfigPkgJsonPath(pkgName);
-      const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
+    for (const packageName of allPublishablePkgs) {
+      const packageJsonPath = getConfigPackageJsonPath(packageName);
+      const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
 
-      const deps = pkgJson.dependencies ?? {};
-      const peerDeps = pkgJson.peerDependencies ?? {};
+      const deps = packageJson.dependencies ?? {};
+      const peerDeps = packageJson.peerDependencies ?? {};
 
       const allDeps = { ...deps, ...peerDeps };
 
       for (const [name, version] of Object.entries(allDeps)) {
         expect(
           String(version).startsWith('file:'),
-          `${pkgName}/package.json: dep "${name}" uses file: reference "${version}" — this breaks npm installs`,
+          `${packageName}/package.json: dep "${name}" uses file: reference "${version}" — this breaks npm installs`,
         ).toBe(false);
       }
     }
@@ -86,14 +87,14 @@ describe('Packaging & Publishing', () => {
     // If prettier is not installed, the synckit worker hangs indefinitely with
     // no error output, causing ESLint to freeze for all consumers.
     // prettier must be declared so npm installs it for consumers.
-    const pkgJsonPath = join(
+    const packageJsonPath = join(
       rootDir,
       'configs',
       'eslint-config',
       'package.json',
     );
-    const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
-    const peers = pkgJson.peerDependencies ?? {};
+    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+    const peers = packageJson.peerDependencies ?? {};
 
     expect(
       peers.prettier,
@@ -103,8 +104,8 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should not use relative sibling package imports in framework configs', () => {
-    for (const pkgName of frameworkConfigs) {
-      const indexPath = join(rootDir, 'configs', pkgName, 'index.js');
+    for (const packageName of frameworkConfigs) {
+      const indexPath = join(rootDir, 'configs', packageName, 'index.js');
       const content = readFileSync(indexPath, 'utf8');
 
       // Relative imports like ../eslint-config/ break when installed in node_modules
@@ -115,14 +116,14 @@ describe('Packaging & Publishing', () => {
 
       expect(
         hasRelativeSiblingImport,
-        `${pkgName}/index.js uses relative sibling import (../eslint-config/). Use mikey-pro/eslint/* instead.`,
+        `${packageName}/index.js uses relative sibling import (../eslint-config/). Use mikey-pro/eslint/* instead.`,
       ).toBe(false);
     }
   });
 
   it('should import base config from mikey-pro (not @mikey-pro/eslint-config) in framework configs', () => {
-    for (const pkgName of frameworkConfigs) {
-      const indexPath = join(rootDir, 'configs', pkgName, 'index.js');
+    for (const packageName of frameworkConfigs) {
+      const indexPath = join(rootDir, 'configs', packageName, 'index.js');
       const content = readFileSync(indexPath, 'utf8');
 
       // Framework configs should import from 'mikey-pro/eslint/*' not '@mikey-pro/eslint-config/*'
@@ -132,7 +133,7 @@ describe('Packaging & Publishing', () => {
 
       expect(
         hasScopedImport,
-        `${pkgName}/index.js imports from @mikey-pro/eslint-config — should use mikey-pro/eslint/* instead.`,
+        `${packageName}/index.js imports from @mikey-pro/eslint-config — should use mikey-pro/eslint/* instead.`,
       ).toBe(false);
 
       // Verify correct imports are present
@@ -142,7 +143,7 @@ describe('Packaging & Publishing', () => {
 
       expect(
         hasMikeyProImport,
-        `${pkgName}/index.js does not import from mikey-pro/eslint/* — missing base config imports.`,
+        `${packageName}/index.js does not import from mikey-pro/eslint/* — missing base config imports.`,
       ).toBe(true);
     }
   });
@@ -178,10 +179,10 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should have consistent versions across all packages', () => {
-    const versions = allPublishablePkgs.map((pkgName) => {
-      const pkgJsonPath = getConfigPkgJsonPath(pkgName);
-      const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
-      return { pkgName, version: pkgJson.version };
+    const versions = allPublishablePkgs.map((packageName) => {
+      const packageJsonPath = getConfigPackageJsonPath(packageName);
+      const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+      return { pkgName: packageName, version: packageJson.version };
     });
 
     const firstVersion = versions[0].version;
@@ -195,19 +196,19 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should have correct eslint version in keywords', () => {
-    for (const pkgName of eslintConfigPkgs) {
-      const pkgJsonPath = getConfigPkgJsonPath(pkgName);
-      const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
-      const keywords = pkgJson.keywords ?? [];
+    for (const packageName of eslintConfigPkgs) {
+      const packageJsonPath = getConfigPackageJsonPath(packageName);
+      const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+      const keywords = packageJson.keywords ?? [];
 
       expect(
         keywords.includes('eslint-10'),
-        `${pkgName}/package.json keywords should contain "eslint-10"`,
+        `${packageName}/package.json keywords should contain "eslint-10"`,
       ).toBe(true);
 
       expect(
         keywords.includes('eslint-9'),
-        `${pkgName}/package.json keywords should NOT contain "eslint-9" (stale version reference)`,
+        `${packageName}/package.json keywords should NOT contain "eslint-9" (stale version reference)`,
       ).toBe(false);
     }
   });
@@ -217,6 +218,7 @@ describe('Packaging & Publishing', () => {
       join(rootDir, 'configs', 'eslint-config-react', 'index.js'),
       'utf8',
     );
+
     expect(content).not.toContain("version: 'detect'");
     expect(content).not.toContain('version: "detect"');
   });
@@ -234,7 +236,7 @@ describe('Packaging & Publishing', () => {
     // Load semver — it is a transitive dependency available in root node_modules
     const semver = await import('semver').then((m) => m.default || m);
 
-    const eslintConfigPkgJson = JSON.parse(
+    const eslintConfigPackageJson = JSON.parse(
       readFileSync(
         join(rootDir, 'configs', 'eslint-config', 'package.json'),
         'utf8',
@@ -242,7 +244,7 @@ describe('Packaging & Publishing', () => {
     );
 
     // Collect the ESLint plugin dependencies to check
-    const allDeps = Object.keys(eslintConfigPkgJson.dependencies ?? {});
+    const allDeps = Object.keys(eslintConfigPackageJson.dependencies ?? {});
     const pluginsToCheck = allDeps.filter(
       (dep) =>
         dep.startsWith('eslint-plugin-') ||
@@ -251,7 +253,7 @@ describe('Packaging & Publishing', () => {
     );
 
     // Determine the installed ESLint version — may be hoisted to root node_modules
-    const eslintPkgJsonPathLocal = join(
+    const eslintPackageJsonPathLocal = join(
       rootDir,
       'configs',
       'eslint-config',
@@ -259,17 +261,17 @@ describe('Packaging & Publishing', () => {
       'eslint',
       'package.json',
     );
-    const eslintPkgJsonPathRoot = join(
+    const eslintPackageJsonPathRoot = join(
       rootDir,
       'node_modules',
       'eslint',
       'package.json',
     );
-    const eslintPkgJsonPath = existsSync(eslintPkgJsonPathLocal)
-      ? eslintPkgJsonPathLocal
-      : eslintPkgJsonPathRoot;
+    const eslintPackageJsonPath = existsSync(eslintPackageJsonPathLocal)
+      ? eslintPackageJsonPathLocal
+      : eslintPackageJsonPathRoot;
     const eslintVersion = JSON.parse(
-      readFileSync(eslintPkgJsonPath, 'utf8'),
+      readFileSync(eslintPackageJsonPath, 'utf8'),
     ).version;
 
     const pluginNodeModulesDir = join(
@@ -280,19 +282,21 @@ describe('Packaging & Publishing', () => {
     );
 
     for (const pluginName of pluginsToCheck) {
-      const pluginPkgJsonPath = join(
+      const pluginPackageJsonPath = join(
         pluginNodeModulesDir,
         pluginName,
         'package.json',
       );
 
-      if (!existsSync(pluginPkgJsonPath)) {
+      if (!existsSync(pluginPackageJsonPath)) {
         // Plugin may be hoisted to root node_modules; skip if not found locally
         continue;
       }
 
-      const pluginPkgJson = JSON.parse(readFileSync(pluginPkgJsonPath, 'utf8'));
-      const peerEslintRange = pluginPkgJson.peerDependencies?.eslint;
+      const pluginPackageJson = JSON.parse(
+        readFileSync(pluginPackageJsonPath, 'utf8'),
+      );
+      const peerEslintRange = pluginPackageJson.peerDependencies?.eslint;
 
       if (!peerEslintRange) {
         // No ESLint peer dep declared — nothing to check
@@ -332,17 +336,18 @@ describe('Packaging & Publishing', () => {
     );
 
     // With noInlineConfig: false, the disable comment works, so no-var should NOT fire
-    const noVarMessages = results[0].messages.filter(
+    const noVariableMessages = results[0].messages.filter(
       (m) => m.ruleId === 'no-var',
     );
-    expect(noVarMessages.length).toBe(0);
+
+    expect(noVariableMessages.length).toBe(0);
   });
 
   it('should have prettier as a direct dependency of mikey-pro', () => {
-    const pkgJson = JSON.parse(
-      readFileSync(getConfigPkgJsonPath('mikey-pro'), 'utf8'),
+    const packageJson = JSON.parse(
+      readFileSync(getConfigPackageJsonPath('mikey-pro'), 'utf8'),
     );
-    const peers = pkgJson.peerDependencies ?? {};
+    const peers = packageJson.peerDependencies ?? {};
 
     expect(
       peers.prettier,
@@ -351,16 +356,17 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should include all required config files in mikey-pro files array', () => {
-    const pkgJson = JSON.parse(
-      readFileSync(getConfigPkgJsonPath('mikey-pro'), 'utf8'),
+    const packageJson = JSON.parse(
+      readFileSync(getConfigPackageJsonPath('mikey-pro'), 'utf8'),
     );
-    const files = pkgJson.files ?? [];
+    const files = packageJson.files ?? [];
 
     const requiredFiles = [
       'index.js',
       'eslint-config/index.js',
       'eslint-config/base-config.js',
       'eslint-config/overrides.js',
+      'eslint-config/jest-global-package.js',
       'prettier-config/index.js',
       'stylelint-config/index.js',
     ];
@@ -374,11 +380,11 @@ describe('Packaging & Publishing', () => {
   });
 
   it('should have exports map entries that resolve to existing files in mikey-pro', () => {
-    const pkgJsonPath = getConfigPkgJsonPath('mikey-pro');
-    const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
+    const packageJsonPath = getConfigPackageJsonPath('mikey-pro');
+    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
     const configsDir = join(rootDir, 'configs');
 
-    for (const [exportPath, mapping] of Object.entries(pkgJson.exports)) {
+    for (const [exportPath, mapping] of Object.entries(packageJson.exports)) {
       const target = typeof mapping === 'string' ? mapping : mapping.import;
 
       expect(
