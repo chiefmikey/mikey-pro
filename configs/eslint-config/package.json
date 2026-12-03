@@ -58,6 +58,7 @@
     "base-config.js",
     "flat.js",
     "overrides.js",
+    "jest-global-package.js",
     "README.md",
     "LICENSE",
     "index.d.ts"

@@ -70,6 +70,7 @@
     "eslint-config/index.js",
     "eslint-config/base-config.js",
     "eslint-config/overrides.js",
+    "eslint-config/jest-global-package.js",
     "eslint-config/flat.js",
     "eslint-config/index.d.ts",
     "prettier-config/index.js",

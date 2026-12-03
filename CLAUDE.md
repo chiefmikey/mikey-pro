@@ -110,6 +110,7 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **`unicorn/prefer-spread`** — spread doesn't work on all iterable/array-like types
 - **`import-x/consistent-type-specifier-style`** — autofix conflicts with `@typescript-eslint/consistent-type-imports`, creates invalid `import X, type { Y }` syntax
 - **`unicorn/no-null`** — null is fundamental to React refs, state, DOM APIs, JSON
+- **`jest/prefer-importing-jest-globals`** — its autofix always imports from `'@jest/globals'` whatever `settings.jest.globalPackage` says, so on Vitest-globals repos it injects a broken import and on plain-`jest` repos an undeclared one. `overrides.js` turns it on only when the project declares `@jest/globals` (`detectJestGlobals().declaresJestGlobals`), after the `flat/all` spread.
 
 ## Common Mistakes to Avoid
 
@@ -129,6 +130,7 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **Stylelint rule names and patterns are easy to get silently wrong** — `custom-property-pattern` matches the name WITHOUT the leading `--`; plugin rules must use their namespaced name (`scale-unlimited/declaration-strict-value`, bare name = "Unknown rule" on every stylesheet); stylelint 16 removed formatting rules like `media-query-list-comma-newline-after`. `tests/stylelint-and-comment-rules.test.js` lints real CSS through the config to catch this.
 - **`import-x/order` and `simple-import-sort/imports` are both on and must agree** — simple-import-sort owns ordering within a group, import-x/order only enforces group boundaries (explicit `groups`, `@/`/`~/` aliases as `internal` before a merged parent/sibling/index group, no `alphabetize`, no `@*` pathGroup). Reintroducing any of those makes `--fix` ping-pong. `tests/import-order-agreement.test.js` guards it.
 - **`spaced-comment` needs `markers: ['/']`** — otherwise its autofix turns TS triple-slash directives (`/// <reference ... />`) into `// / <reference ...`.
+- **The jest `globalPackage` is detected per consumer project; never hardcode it** — `settings.jest.globalPackage` in `jestJs`/`jestTs` comes from `detectJestGlobalPackage()` (`configs/eslint-config/jest-global-package.js`, reads the nearest package.json). Jest repos import from `@jest/globals`, Vitest repos from `vitest`; a single hardcoded value gives false `jest/require-hook` errors on every top-level describe/hook in the other stack. `tests/jest-global-package.test.js` guards it.
 
 ## Testing
 
