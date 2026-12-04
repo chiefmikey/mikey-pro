@@ -1,9 +1,9 @@
 // Modern overrides for different file types and frameworks
+import markdown from '@eslint/markdown';
 import html from '@html-eslint/eslint-plugin';
 import htmlParser from '@html-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
-import markdown from '@eslint/markdown';
 import cypress from 'eslint-plugin-cypress';
 import importX from 'eslint-plugin-import-x';
 import jest from 'eslint-plugin-jest';
@@ -43,9 +43,6 @@ export const ts = {
 
     // Override some rules for better developer experience
     '@typescript-eslint/class-methods-use-this': 'off',
-    // Disabled: calls sourceCode.getJSDocComment() which was removed in ESLint 10.
-    // The rule was deprecated in @typescript-eslint v7 in favor of no-this-alias.
-    '@typescript-eslint/no-invalid-this': 'off',
     '@typescript-eslint/consistent-generic-constructors': [
       'error',
       'constructor',
@@ -140,6 +137,9 @@ export const ts = {
     '@typescript-eslint/no-for-in-array': 'error',
     '@typescript-eslint/no-import-type-side-effects': 'error',
     '@typescript-eslint/no-inferrable-types': 'off',
+    // Disabled: calls sourceCode.getJSDocComment() which was removed in ESLint 10.
+    // The rule was deprecated in @typescript-eslint v7 in favor of no-this-alias.
+    '@typescript-eslint/no-invalid-this': 'off',
     '@typescript-eslint/no-magic-numbers': 'off',
     '@typescript-eslint/no-misused-promises': [
       'error',
@@ -360,6 +360,7 @@ export const htmlConfig = {
     '@html-eslint/element-newline': 'off',
     '@html-eslint/indent': 'off',
     '@html-eslint/no-extra-spacing-attrs': 'off',
+    '@html-eslint/no-extra-spacing-tags': 'off',
     '@html-eslint/require-closing-tags': 'off',
     'prettier/prettier': ['warn', { parser: 'html' }],
     'spaced-comment': 'off',
@@ -415,10 +416,6 @@ export const jestJs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
-    // The autofix always imports from '@jest/globals' regardless of globalPackage,
-    // so only enable it when the project declares that package (else it injects
-    // a broken or undeclared import into Vitest-globals / plain-jest repos).
-    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
     // Jest DOM rules for testing-library assertions
     'jest-dom/prefer-checked': 'error',
     'jest-dom/prefer-enabled-disabled': 'error',
@@ -430,6 +427,17 @@ export const jestJs = {
     'jest-dom/prefer-to-have-style': 'error',
     'jest-dom/prefer-to-have-text-content': 'error',
     'jest-dom/prefer-to-have-value': 'error',
+    // Disable rules requiring TypeScript type checking (not available in JS files)
+    'jest/no-error-equal': 'off',
+    'jest/no-unnecessary-assertion': 'off',
+    // The autofix always imports from '@jest/globals' regardless of globalPackage,
+    // so only enable it when the project declares that package (else it injects
+    // a broken or undeclared import into Vitest-globals / plain-jest repos).
+    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
+    'jest/prefer-spy-on': 'warn',
+    'jest/require-top-level-describe': 'error',
+    'jest/unbound-method': 'off',
+    'jest/valid-expect-with-promise': 'off',
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
     'testing-library/await-async-utils': 'error',
@@ -446,13 +454,6 @@ export const jestJs = {
     'testing-library/prefer-query-by-disappearance': 'error',
     'testing-library/prefer-screen-queries': 'error',
     'testing-library/render-result-naming-convention': 'error',
-    // Disable rules requiring TypeScript type checking (not available in JS files)
-    'jest/no-error-equal': 'off',
-    'jest/no-unnecessary-assertion': 'off',
-    'jest/unbound-method': 'off',
-    'jest/valid-expect-with-promise': 'off',
-    'jest/prefer-spy-on': 'warn',
-    'jest/require-top-level-describe': 'error',
     'unicorn/no-array-callback-reference': 'off',
     'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/] }],
   },
@@ -490,10 +491,6 @@ export const jestTs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
-    // The autofix always imports from '@jest/globals' regardless of globalPackage,
-    // so only enable it when the project declares that package (else it injects
-    // a broken or undeclared import into Vitest-globals / plain-jest repos).
-    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
     // Jest DOM rules for testing-library assertions
     'jest-dom/prefer-checked': 'error',
     'jest-dom/prefer-enabled-disabled': 'error',
@@ -505,6 +502,13 @@ export const jestTs = {
     'jest-dom/prefer-to-have-style': 'error',
     'jest-dom/prefer-to-have-text-content': 'error',
     'jest-dom/prefer-to-have-value': 'error',
+    // The autofix always imports from '@jest/globals' regardless of globalPackage,
+    // so only enable it when the project declares that package (else it injects
+    // a broken or undeclared import into Vitest-globals / plain-jest repos).
+    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
+    'jest/prefer-spy-on': 'warn',
+    'jest/require-top-level-describe': 'error',
+    'jest/unbound-method': 'off',
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
     'testing-library/await-async-utils': 'error',
@@ -521,9 +525,6 @@ export const jestTs = {
     'testing-library/prefer-query-by-disappearance': 'error',
     'testing-library/prefer-screen-queries': 'error',
     'testing-library/render-result-naming-convention': 'error',
-    'jest/prefer-spy-on': 'warn',
-    'jest/require-top-level-describe': 'error',
-    'jest/unbound-method': 'off',
     'unicorn/no-array-callback-reference': 'off',
     'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/] }],
   },
