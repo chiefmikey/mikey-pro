@@ -21,6 +21,34 @@ import { detectJestGlobals } from './jest-global-package.js';
 const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
   detectJestGlobals();
 
+// Vitest projects get the jest plugin's correctness rules only. Since 10.3.14
+// Vitest tests are recognised by eslint-plugin-jest, so its opinionated Jest
+// style rules (padding, hook, assertion-count, title style) fired on them:
+// 18,604 new errors on one real Vitest repo, none a defect. Jest projects keep
+// the full ruleset.
+const VITEST_KEPT_JEST_RULES = new Set([
+  'jest/no-done-callback',
+  'jest/no-export',
+  'jest/no-focused-tests',
+  'jest/no-identical-title',
+  'jest/no-jasmine-globals',
+  'jest/no-mocks-import',
+  'jest/no-standalone-expect',
+  'jest/no-test-prefixes',
+  'jest/no-test-return-statement',
+  'jest/valid-describe-callback',
+  'jest/valid-expect',
+  'jest/valid-expect-in-promise',
+]);
+const vitestRelaxedJestRules =
+  jestGlobalPackage === 'vitest'
+    ? Object.fromEntries(
+        Object.keys(jest.configs['flat/all'].rules)
+          .filter((name) => !VITEST_KEPT_JEST_RULES.has(name))
+          .map((name) => [name, 'off']),
+      )
+    : {};
+
 // Vitest's expect(value, message) takes a second argument (the failure message);
 // Jest's does not. jest/valid-expect defaults to maxArgs 1 and would reject it.
 const jestValidExpect = [
@@ -445,6 +473,7 @@ export const jestJs = {
     'jest/require-top-level-describe': 'error',
     'jest/unbound-method': 'off',
     'jest/valid-expect': jestValidExpect,
+    ...vitestRelaxedJestRules,
     'jest/valid-expect-with-promise': 'off',
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
@@ -518,6 +547,7 @@ export const jestTs = {
     'jest/require-top-level-describe': 'error',
     'jest/unbound-method': 'off',
     'jest/valid-expect': jestValidExpect,
+    ...vitestRelaxedJestRules,
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
     'testing-library/await-async-utils': 'error',
