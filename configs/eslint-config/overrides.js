@@ -21,6 +21,13 @@ import { detectJestGlobals } from './jest-global-package.js';
 const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
   detectJestGlobals();
 
+// Vitest's expect(value, message) takes a second argument (the failure message);
+// Jest's does not. jest/valid-expect defaults to maxArgs 1 and would reject it.
+const jestValidExpect = [
+  'error',
+  { maxArgs: jestGlobalPackage === 'vitest' ? 2 : 1 },
+];
+
 // TypeScript configuration
 export const ts = {
   files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
@@ -437,6 +444,7 @@ export const jestJs = {
     'jest/prefer-spy-on': 'warn',
     'jest/require-top-level-describe': 'error',
     'jest/unbound-method': 'off',
+    'jest/valid-expect': jestValidExpect,
     'jest/valid-expect-with-promise': 'off',
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
@@ -509,6 +517,7 @@ export const jestTs = {
     'jest/prefer-spy-on': 'warn',
     'jest/require-top-level-describe': 'error',
     'jest/unbound-method': 'off',
+    'jest/valid-expect': jestValidExpect,
     // Testing Library rules
     'testing-library/await-async-queries': 'error',
     'testing-library/await-async-utils': 'error',

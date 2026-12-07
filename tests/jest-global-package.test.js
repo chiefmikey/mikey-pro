@@ -24,6 +24,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import {
+  detectJestGlobalPackage,
+  detectJestGlobals,
+} from '@mikey-pro/eslint-config/jest-global-package.js';
 import { ESLint } from 'eslint';
 import {
   afterAll,
@@ -34,12 +38,6 @@ import {
   it,
   vi,
 } from 'vitest';
-
-// eslint-disable-next-line import-x/no-relative-packages, import-x/no-relative-parent-imports -- the module under test lives in the sibling configs/ package
-import {
-  detectJestGlobalPackage,
-  detectJestGlobals,
-} from '../configs/eslint-config/jest-global-package.js';
 
 const REQUIRE_HOOK_RULE = 'jest/require-hook';
 const PREFER_IMPORTING_RULE = 'jest/prefer-importing-jest-globals';
@@ -425,6 +423,39 @@ describe('jest rules with the shipped flat config', () => {
     const messages = await projects.vitest.lint('bad.test.js', trulyBadFile);
 
     expect(requireHook(messages)).toHaveLength(1);
+  });
+
+  // Vitest's expect(value, message) is valid; Jest's second argument is not.
+  const withMessage = [
+    "import { expect, it } from 'vitest';",
+    '',
+    "it('x', () => {",
+    "  expect(1 + 1, 'sum is two').toBe(2);",
+    '});',
+    '',
+  ].join('\n');
+  const validExpect = (messages) =>
+    messages.filter((message) => message.ruleId === 'jest/valid-expect');
+
+  it.each(['js', 'ts'])(
+    'accepts expect(value, message) in a Vitest project (.test.%s)',
+    async (extension) => {
+      const messages = await projects.vitest.lint(
+        `message.test.${extension}`,
+        withMessage,
+      );
+
+      expect(validExpect(messages)).toStrictEqual([]);
+    },
+  );
+
+  it('still rejects expect(value, message) in a Jest project', async () => {
+    const messages = await projects.jest.lint(
+      'message.test.js',
+      withMessage.replace('vitest', '@jest/globals'),
+    );
+
+    expect(validExpect(messages)).toHaveLength(1);
   });
 
   // eslint-plugin-jest's prefer-importing-jest-globals autofix hardcodes
