@@ -24,10 +24,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  detectJestGlobalPackage,
-  detectJestGlobals,
-} from '@mikey-pro/eslint-config/jest-global-package.js';
 import { ESLint } from 'eslint';
 import {
   afterAll,
@@ -44,6 +40,11 @@ const PREFER_IMPORTING_RULE = 'jest/prefer-importing-jest-globals';
 
 const rootDir = join(import.meta.dirname, '..');
 const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+// Loaded by path (not a package specifier): the module under test lives in the
+// sibling configs/ package, and the package is not self-resolvable from tests/.
+const { detectJestGlobalPackage, detectJestGlobals } = await import(
+  join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
+);
 
 const writeJson = (directory, relativePath, value) => {
   const filePath = join(directory, relativePath);
@@ -419,10 +420,74 @@ describe('jest rules with the shipped flat config', () => {
     }
   });
 
-  it('still reports jest/require-hook for a real violation', async () => {
-    const messages = await projects.vitest.lint('bad.test.js', trulyBadFile);
+  it('still reports jest/require-hook for a real violation in a Jest project', async () => {
+    const messages = await projects.jest.lint(
+      'bad.test.js',
+      trulyBadFile.replace('vitest', '@jest/globals'),
+    );
 
     expect(requireHook(messages)).toHaveLength(1);
+  });
+
+  // Vitest projects get correctness rules only: the opinionated Jest style
+  // rules produced thousands of non-defect errors on real Vitest repos.
+  const styleFile = [
+    "import { beforeEach, describe, expect, it } from 'vitest';",
+    '',
+    "describe('thing', () => {",
+    '  let value;',
+    '  beforeEach(() => {',
+    '    value = 1;',
+    '  });',
+    "  it('Adds', () => {",
+    '    expect(value).toEqual(1);',
+    '  });',
+    '});',
+    '',
+  ].join('\n');
+  const focusedFile = [
+    "import { describe, expect, it } from 'vitest';",
+    '',
+    "describe('thing', () => {",
+    "  it.only('x', () => {",
+    '    expect(1).toBe(1);',
+    '  });',
+    '});',
+    '',
+  ].join('\n');
+  const STYLE_RULES = new Set([
+    'jest/no-hooks',
+    'jest/padding-around-all',
+    'jest/prefer-expect-assertions',
+    'jest/prefer-lowercase-title',
+    'jest/prefer-strict-equal',
+  ]);
+
+  it.each(['js', 'ts'])(
+    'keeps Jest style rules off in a Vitest project but on in a Jest project (.test.%s)',
+    async (extension) => {
+      const file = `style.test.${extension}`;
+      const vitestHits = (await projects.vitest.lint(file, styleFile)).filter(
+        (message) => STYLE_RULES.has(message.ruleId),
+      );
+      const jestHits = (
+        await projects.jest.lint(
+          file,
+          styleFile.replace('vitest', '@jest/globals'),
+        )
+      ).filter((message) => STYLE_RULES.has(message.ruleId));
+
+      expect(vitestHits).toStrictEqual([]);
+      expect(jestHits.length).toBeGreaterThan(0);
+    },
+  );
+
+  it('still reports correctness rules (no-focused-tests) in a Vitest project', async () => {
+    const messages = await projects.vitest.lint('focused.test.js', focusedFile);
+
+    expect(
+      messages.filter((message) => message.ruleId === 'jest/no-focused-tests'),
+    ).toHaveLength(1);
   });
 
   // Vitest's expect(value, message) is valid; Jest's second argument is not.
