@@ -26,6 +26,16 @@ const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
 // style rules (padding, hook, assertion-count, title style) fired on them:
 // 18,604 new errors on one real Vitest repo, none a defect. Jest projects keep
 // the full ruleset.
+//
+// Deliberately NOT kept, although they read as correctness rules, because they
+// misfire on Vitest idioms (measured on a real Vitest repo, all hits false):
+//  - jest/no-standalone-expect: does not know Vitest's `it.skipIf(cond)(...)`
+//    / `it.runIf(cond)(...)` modifiers, and flags the intentional
+//    `afterEach(() => expect(fetchSpy).not.toHaveBeenCalled())` guard. An
+//    expect() outside a test throws when it runs in Vitest, so a real mistake
+//    still fails loudly.
+//  - jest/valid-describe-callback: rejects Vitest's
+//    `describe(name, { timeout }, fn)` options-object signature.
 const VITEST_KEPT_JEST_RULES = new Set([
   'jest/no-done-callback',
   'jest/no-export',
@@ -33,10 +43,8 @@ const VITEST_KEPT_JEST_RULES = new Set([
   'jest/no-identical-title',
   'jest/no-jasmine-globals',
   'jest/no-mocks-import',
-  'jest/no-standalone-expect',
   'jest/no-test-prefixes',
   'jest/no-test-return-statement',
-  'jest/valid-describe-callback',
   'jest/valid-expect',
   'jest/valid-expect-in-promise',
 ]);
@@ -55,6 +63,62 @@ const jestValidExpect = [
   'error',
   { maxArgs: jestGlobalPackage === 'vitest' ? 2 : 1 },
 ];
+
+// Testing Library and jest-dom rules for test files: correctness rules only.
+// Test files include .tsx since 10.3.6, so React component tests got both
+// plugins' full opinionated sets: 548 errors on one real repo that had 36 on
+// 10.3.4, 54 on another that had 0, nearly all style. Rules not listed here are
+// not enabled. Applies to Jest and Vitest alike (neither plugin cares which).
+const testingLibraryRules = {
+  // Kept: each catches a test that passes or hangs for the wrong reason.
+  // An un-awaited findBy*/waitFor/etc. asserts on a Promise, not the DOM.
+  'testing-library/await-async-queries': 'error',
+  'testing-library/await-async-utils': 'error',
+  // Awaiting a sync getBy*/queryBy* is a misunderstanding of the API.
+  'testing-library/no-await-sync-queries': 'error',
+  // Debug helpers are a local-dev habit, not a defect worth failing CI over.
+  'testing-library/no-debugging-utils': 'off',
+  // Importing @testing-library/dom in a React/Vue test bypasses the adapter's
+  // act() and auto-cleanup wiring.
+  'testing-library/no-dom-import': 'error',
+  // Off: pure style / preference, or wrong for valid setups.
+  // Wrong whenever auto-cleanup is not active (Vitest without globals: true, or
+  // a setup file that registers cleanup itself): removing the call leaks DOM.
+  'testing-library/no-manual-cleanup': 'off',
+
+  // render() in beforeEach is a normal, correct way to share setup.
+  'testing-library/no-render-in-lifecycle': 'off',
+  // Wrapping RTL utilities in act() double-wraps and floods act() warnings.
+  'testing-library/no-unnecessary-act': 'error',
+  // Several assertions on the same value in one waitFor retry together and
+  // report only the last failure, hiding which one broke. (Its autofix moves
+  // the later assertions out of the waitFor.)
+  'testing-library/no-wait-for-multiple-assertions': 'error',
+  'testing-library/prefer-explicit-assert': 'off',
+  'testing-library/prefer-find-by': 'off',
+  // A getBy* used for absence still fails the test loudly; only the message
+  // is worse.
+  'testing-library/prefer-presence-queries': 'off',
+  'testing-library/prefer-query-by-disappearance': 'off',
+  'testing-library/prefer-screen-queries': 'off',
+  'testing-library/render-result-naming-convention': 'off',
+};
+
+// jest-dom: every rule here is a "use the nicer matcher" preference, and their
+// autofixes rewrite assertions (e.g. getAttribute() -> toHaveAttribute()), none
+// can hide a failing test. All off.
+const jestDomRules = {
+  'jest-dom/prefer-checked': 'off',
+  'jest-dom/prefer-enabled-disabled': 'off',
+  'jest-dom/prefer-focus': 'off',
+  'jest-dom/prefer-in-document': 'off',
+  'jest-dom/prefer-required': 'off',
+  'jest-dom/prefer-to-have-attribute': 'off',
+  'jest-dom/prefer-to-have-class': 'off',
+  'jest-dom/prefer-to-have-style': 'off',
+  'jest-dom/prefer-to-have-text-content': 'off',
+  'jest-dom/prefer-to-have-value': 'off',
+};
 
 // TypeScript configuration
 export const ts = {
@@ -451,17 +515,7 @@ export const jestJs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
-    // Jest DOM rules for testing-library assertions
-    'jest-dom/prefer-checked': 'error',
-    'jest-dom/prefer-enabled-disabled': 'error',
-    'jest-dom/prefer-focus': 'error',
-    'jest-dom/prefer-in-document': 'error',
-    'jest-dom/prefer-required': 'error',
-    'jest-dom/prefer-to-have-attribute': 'error',
-    'jest-dom/prefer-to-have-class': 'error',
-    'jest-dom/prefer-to-have-style': 'error',
-    'jest-dom/prefer-to-have-text-content': 'error',
-    'jest-dom/prefer-to-have-value': 'error',
+    ...jestDomRules,
     // Disable rules requiring TypeScript type checking (not available in JS files)
     'jest/no-error-equal': 'off',
     'jest/no-unnecessary-assertion': 'off',
@@ -475,22 +529,7 @@ export const jestJs = {
     'jest/valid-expect': jestValidExpect,
     ...vitestRelaxedJestRules,
     'jest/valid-expect-with-promise': 'off',
-    // Testing Library rules
-    'testing-library/await-async-queries': 'error',
-    'testing-library/await-async-utils': 'error',
-    'testing-library/no-await-sync-queries': 'error',
-    'testing-library/no-debugging-utils': 'warn',
-    'testing-library/no-dom-import': 'error',
-    'testing-library/no-manual-cleanup': 'error',
-    'testing-library/no-render-in-lifecycle': 'error',
-    'testing-library/no-unnecessary-act': 'error',
-    'testing-library/no-wait-for-multiple-assertions': 'error',
-    'testing-library/prefer-explicit-assert': 'warn',
-    'testing-library/prefer-find-by': 'error',
-    'testing-library/prefer-presence-queries': 'error',
-    'testing-library/prefer-query-by-disappearance': 'error',
-    'testing-library/prefer-screen-queries': 'error',
-    'testing-library/render-result-naming-convention': 'error',
+    ...testingLibraryRules,
     'unicorn/no-array-callback-reference': 'off',
     'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/] }],
   },
@@ -528,17 +567,7 @@ export const jestTs = {
   },
   rules: {
     ...jest.configs['flat/all'].rules,
-    // Jest DOM rules for testing-library assertions
-    'jest-dom/prefer-checked': 'error',
-    'jest-dom/prefer-enabled-disabled': 'error',
-    'jest-dom/prefer-focus': 'error',
-    'jest-dom/prefer-in-document': 'error',
-    'jest-dom/prefer-required': 'error',
-    'jest-dom/prefer-to-have-attribute': 'error',
-    'jest-dom/prefer-to-have-class': 'error',
-    'jest-dom/prefer-to-have-style': 'error',
-    'jest-dom/prefer-to-have-text-content': 'error',
-    'jest-dom/prefer-to-have-value': 'error',
+    ...jestDomRules,
     // The autofix always imports from '@jest/globals' regardless of globalPackage,
     // so only enable it when the project declares that package (else it injects
     // a broken or undeclared import into Vitest-globals / plain-jest repos).
@@ -548,22 +577,7 @@ export const jestTs = {
     'jest/unbound-method': 'off',
     'jest/valid-expect': jestValidExpect,
     ...vitestRelaxedJestRules,
-    // Testing Library rules
-    'testing-library/await-async-queries': 'error',
-    'testing-library/await-async-utils': 'error',
-    'testing-library/no-await-sync-queries': 'error',
-    'testing-library/no-debugging-utils': 'warn',
-    'testing-library/no-dom-import': 'error',
-    'testing-library/no-manual-cleanup': 'error',
-    'testing-library/no-render-in-lifecycle': 'error',
-    'testing-library/no-unnecessary-act': 'error',
-    'testing-library/no-wait-for-multiple-assertions': 'error',
-    'testing-library/prefer-explicit-assert': 'warn',
-    'testing-library/prefer-find-by': 'error',
-    'testing-library/prefer-presence-queries': 'error',
-    'testing-library/prefer-query-by-disappearance': 'error',
-    'testing-library/prefer-screen-queries': 'error',
-    'testing-library/render-result-naming-convention': 'error',
+    ...testingLibraryRules,
     'unicorn/no-array-callback-reference': 'off',
     'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/] }],
   },
