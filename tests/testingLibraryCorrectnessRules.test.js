@@ -17,15 +17,21 @@
  * jest-global-package.test.js).
  */
 
+/* eslint-disable security/detect-non-literal-fs-filename -- fixture projects are written under a per-run temporary directory, by design */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const repositoryRoot = path.join(import.meta.dirname, '..');
+const configPath = path.join(
+  repositoryRoot,
+  'configs',
+  'eslint-config',
+  'index.js',
+);
 
 // Correct, idiomatic tests that the plugins' style rules used to flag.
 const noisyButCorrect = [
@@ -162,93 +168,121 @@ const NOISE_PRODUCING_RULES = [
   'testing-library/render-result-naming-convention',
 ];
 
+const countsByRule = (messages, rules) =>
+  Object.fromEntries(
+    rules.map((rule) => [
+      rule,
+      messages.filter((message) => message.ruleId === rule).length,
+    ]),
+  );
+const zeros = (rules) => Object.fromEntries(rules.map((rule) => [rule, 0]));
+
+// Writes a fixture project and returns a function that lints a file in it.
+const createProject = async ({
+  devDependencies,
+  extraRules = {},
+  name,
+  temporaryDirectory,
+}) => {
+  const directory = path.join(temporaryDirectory, name);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(
+    path.join(directory, 'package.json'),
+    JSON.stringify({ devDependencies, name }),
+    'utf8',
+  );
+  writeFileSync(
+    path.join(directory, 'tsconfig.json'),
+    JSON.stringify({ extends: '../../tsconfig.json', include: ['**/*'] }),
+    'utf8',
+  );
+
+  // The config reads process.cwd() when overrides.js is first evaluated.
+  vi.resetModules();
+  const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(directory);
+  let config;
+  try {
+    ({ default: config } = await import(`${configPath}?project=${name}`));
+  } finally {
+    cwdSpy.mockRestore();
+  }
+
+  const eslint = new ESLint({
+    cwd: directory,
+    overrideConfig: [
+      ...config,
+      ...(Object.keys(extraRules).length > 0
+        ? [{ files: ['**/*.tsx'], rules: extraRules }]
+        : []),
+    ],
+    overrideConfigFile: true,
+  });
+  return async (relativePath, content) => {
+    // typescript-eslint's `project` lookup needs the file on disk.
+    const filePath = path.join(directory, relativePath);
+    writeFileSync(filePath, content, 'utf8');
+    const [result] = await eslint.lintText(content, { filePath });
+    return result.messages;
+  };
+};
+
+// One Jest project, one Vitest project, and the same Vitest project with every
+// turned-off rule forced back on, to prove the fixture really triggers them (a
+// zero result is not vacuous).
+const createProjects = async (temporaryDirectory) => {
+  const projects = new Map([
+    [
+      'vitest',
+      await createProject({
+        devDependencies: { vitest: '^5.1.2' },
+        name: 'vitest-project',
+        temporaryDirectory,
+      }),
+    ],
+    [
+      'jest',
+      await createProject({
+        devDependencies: { '@jest/globals': '^30.0.0', jest: '^30.0.0' },
+        name: 'jest-project',
+        temporaryDirectory,
+      }),
+    ],
+    [
+      'vitestAllOn',
+      await createProject({
+        devDependencies: { vitest: '^5.1.2' },
+        extraRules: Object.fromEntries(
+          [...STYLE_RULES, ...VITEST_ONLY_OFF_RULES].map((rule) => [
+            rule,
+            'error',
+          ]),
+        ),
+        name: 'vitest-all-on-project',
+        temporaryDirectory,
+      }),
+    ],
+  ]);
+
+  // Pay the one-time plugin / TypeScript program cost under hookTimeout.
+  await Promise.all(
+    [...projects.values()].map((project) =>
+      project('warmup.test.tsx', 'export const warmup = 1;\n'),
+    ),
+  );
+  return projects;
+};
+
 describe('testing-library and jest-dom rules with the shipped flat config', () => {
   let temporaryDirectory;
-  const projects = {};
-
-  const createProject = async (name, devDependencies, extraRules = {}) => {
-    const directory = join(temporaryDirectory, name);
-    mkdirSync(directory, { recursive: true });
-    writeFileSync(
-      join(directory, 'package.json'),
-      JSON.stringify({ devDependencies, name }),
-      'utf8',
-    );
-    writeFileSync(
-      join(directory, 'tsconfig.json'),
-      JSON.stringify({ extends: '../../tsconfig.json', include: ['**/*'] }),
-      'utf8',
-    );
-
-    // The config reads process.cwd() when overrides.js is first evaluated.
-    vi.resetModules();
-    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(directory);
-    let config;
-    try {
-      ({ default: config } = await import(`${configPath}?project=${name}`));
-    } finally {
-      cwdSpy.mockRestore();
-    }
-
-    const eslint = new ESLint({
-      cwd: directory,
-      overrideConfig: [
-        ...config,
-        ...(Object.keys(extraRules).length > 0
-          ? [{ files: ['**/*.tsx'], rules: extraRules }]
-          : []),
-      ],
-      overrideConfigFile: true,
-    });
-    return async (relativePath, content) => {
-      // typescript-eslint's `project` lookup needs the file on disk.
-      const filePath = join(directory, relativePath);
-      writeFileSync(filePath, content, 'utf8');
-      const [result] = await eslint.lintText(content, { filePath });
-      return result.messages;
-    };
-  };
-
-  const countsByRule = (messages, rules) =>
-    Object.fromEntries(
-      rules.map((rule) => [
-        rule,
-        messages.filter((message) => message.ruleId === rule).length,
-      ]),
-    );
-  const zeros = (rules) => Object.fromEntries(rules.map((rule) => [rule, 0]));
+  let projects;
 
   beforeAll(async () => {
-    temporaryDirectory = join(
-      rootDir,
+    temporaryDirectory = path.join(
+      repositoryRoot,
       `testing-library-rules-tmp-${randomBytes(6).toString('hex')}`,
     );
     mkdirSync(temporaryDirectory, { recursive: true });
-
-    projects.vitest = await createProject('vitest-project', {
-      vitest: '^4.0.0',
-    });
-    projects.jest = await createProject('jest-project', {
-      '@jest/globals': '^30.0.0',
-      jest: '^30.0.0',
-    });
-    // Same Vitest project with every turned-off rule forced back on, to prove
-    // the fixture really triggers them (a zero result is not vacuous).
-    projects.vitestAllOn = await createProject(
-      'vitest-all-on-project',
-      { vitest: '^4.0.0' },
-      Object.fromEntries(
-        [...STYLE_RULES, ...VITEST_ONLY_OFF_RULES].map((rule) => [
-          rule,
-          'error',
-        ]),
-      ),
-    );
-
-    // Pay the one-time plugin / TypeScript program cost under hookTimeout.
-    for (const project of Object.values(projects)) {
-      await project('warmup.test.tsx', 'export const warmup = 1;\n');
-    }
+    projects = await createProjects(temporaryDirectory);
   }, 240_000);
 
   afterAll(() => {
@@ -256,7 +290,7 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   });
 
   it('the fixture triggers every noisy rule once those rules are forced on', async () => {
-    const messages = await projects.vitestAllOn(
+    const messages = await projects.get('vitestAllOn')(
       'noisy.test.tsx',
       noisyButCorrect,
     );
@@ -273,7 +307,10 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   it.each(['vitest', 'jest'])(
     'reports none of the testing-library / jest-dom style rules in a %s project',
     async (name) => {
-      const messages = await projects[name]('noisy.test.tsx', noisyButCorrect);
+      const messages = await projects.get(name)(
+        'noisy.test.tsx',
+        noisyButCorrect,
+      );
 
       expect(countsByRule(messages, STYLE_RULES)).toStrictEqual(
         zeros(STYLE_RULES),
@@ -282,7 +319,10 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   );
 
   it('turns off no-standalone-expect and valid-describe-callback in a Vitest project', async () => {
-    const messages = await projects.vitest('noisy.test.tsx', noisyButCorrect);
+    const messages = await projects.get('vitest')(
+      'noisy.test.tsx',
+      noisyButCorrect,
+    );
 
     expect(countsByRule(messages, VITEST_ONLY_OFF_RULES)).toStrictEqual(
       zeros(VITEST_ONLY_OFF_RULES),
@@ -290,7 +330,7 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   });
 
   it('still reports a genuinely standalone expect in a Jest project', async () => {
-    const messages = await projects.jest(
+    const messages = await projects.get('jest')(
       'standalone.test.tsx',
       [
         "import { describe, expect } from '@jest/globals';",
@@ -312,7 +352,7 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   it.each(['vitest', 'jest'])(
     'still reports every real Testing Library bug in a %s project',
     async (name) => {
-      const messages = await projects[name]('bugs.test.tsx', realBugs);
+      const messages = await projects.get(name)('bugs.test.tsx', realBugs);
 
       expect(countsByRule(messages, Object.keys(realBugRules))).toStrictEqual(
         realBugRules,
@@ -323,7 +363,10 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
   it.each(['vitest', 'jest'])(
     'still reports a @testing-library/dom import in a %s project',
     async (name) => {
-      const messages = await projects[name]('dom-import.test.tsx', domImport);
+      const messages = await projects.get(name)(
+        'dom-import.test.tsx',
+        domImport,
+      );
 
       expect(
         messages.filter(

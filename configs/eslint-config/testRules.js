@@ -1,0 +1,110 @@
+// Rule sets shared by the Jest JavaScript and TypeScript overrides: the jest
+// plugin's Vitest relaxation, jest/valid-expect options, and the Testing
+// Library and jest-dom correctness-only sets.
+import jest from 'eslint-plugin-jest';
+
+import { detectJestGlobals } from './jest-global-package.js';
+
+// Computed once at module load from the consumer's nearest package.json
+const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
+  detectJestGlobals();
+export { declaresJestGlobals, jestGlobalPackage };
+
+// Vitest projects get the jest plugin's correctness rules only. Since 10.3.14
+// Vitest tests are recognised by eslint-plugin-jest, so its opinionated Jest
+// style rules (padding, hook, assertion-count, title style) fired on them:
+// 18,604 new errors on one real Vitest repo, none a defect. Jest projects keep
+// the full ruleset.
+//
+// Deliberately NOT kept, although they read as correctness rules, because they
+// misfire on Vitest idioms (measured on a real Vitest repo, all hits false):
+//  - jest/no-standalone-expect: does not know Vitest's `it.skipIf(cond)(...)`
+//    / `it.runIf(cond)(...)` modifiers, and flags the intentional
+//    `afterEach(() => expect(fetchSpy).not.toHaveBeenCalled())` guard. An
+//    expect() outside a test throws when it runs in Vitest, so a real mistake
+//    still fails loudly.
+//  - jest/valid-describe-callback: rejects Vitest's
+//    `describe(name, { timeout }, fn)` options-object signature.
+const VITEST_KEPT_JEST_RULES = new Set([
+  'jest/no-done-callback',
+  'jest/no-export',
+  'jest/no-focused-tests',
+  'jest/no-identical-title',
+  'jest/no-jasmine-globals',
+  'jest/no-mocks-import',
+  'jest/no-test-prefixes',
+  'jest/no-test-return-statement',
+  'jest/valid-expect',
+  'jest/valid-expect-in-promise',
+]);
+export const vitestRelaxedJestRules =
+  jestGlobalPackage === 'vitest'
+    ? Object.fromEntries(
+        Object.keys(jest.configs['flat/all'].rules)
+          .filter((name) => !VITEST_KEPT_JEST_RULES.has(name))
+          .map((name) => [name, 'off']),
+      )
+    : {};
+
+// Vitest's expect(value, message) takes a second argument (the failure message);
+// Jest's does not. jest/valid-expect defaults to maxArgs 1 and would reject it.
+export const jestValidExpect = [
+  'error',
+  { maxArgs: jestGlobalPackage === 'vitest' ? 2 : 1 },
+];
+
+// Testing Library and jest-dom rules for test files: correctness rules only.
+// Test files include .tsx since 10.3.6, so React component tests got both
+// plugins' full opinionated sets: 548 errors on one real repo that had 36 on
+// 10.3.4, 54 on another that had 0, nearly all style. Rules not listed here are
+// not enabled. Applies to Jest and Vitest alike (neither plugin cares which).
+export const testingLibraryRules = {
+  // Kept: each catches a test that passes or hangs for the wrong reason.
+  // An un-awaited findBy*/waitFor/etc. asserts on a Promise, not the DOM.
+  'testing-library/await-async-queries': 'error',
+  'testing-library/await-async-utils': 'error',
+  // Awaiting a sync getBy*/queryBy* is a misunderstanding of the API.
+  'testing-library/no-await-sync-queries': 'error',
+  // Debug helpers are a local-dev habit, not a defect worth failing CI over.
+  'testing-library/no-debugging-utils': 'off',
+  // Importing @testing-library/dom in a React/Vue test bypasses the adapter's
+  // act() and auto-cleanup wiring.
+  'testing-library/no-dom-import': 'error',
+  // Off: pure style / preference, or wrong for valid setups.
+  // Wrong whenever auto-cleanup is not active (Vitest without globals: true, or
+  // a setup file that registers cleanup itself): removing the call leaks DOM.
+  'testing-library/no-manual-cleanup': 'off',
+
+  // render() in beforeEach is a normal, correct way to share setup.
+  'testing-library/no-render-in-lifecycle': 'off',
+  // Wrapping RTL utilities in act() double-wraps and floods act() warnings.
+  'testing-library/no-unnecessary-act': 'error',
+  // Several assertions on the same value in one waitFor retry together and
+  // report only the last failure, hiding which one broke. (Its autofix moves
+  // the later assertions out of the waitFor.)
+  'testing-library/no-wait-for-multiple-assertions': 'error',
+  'testing-library/prefer-explicit-assert': 'off',
+  'testing-library/prefer-find-by': 'off',
+  // A getBy* used for absence still fails the test loudly; only the message
+  // is worse.
+  'testing-library/prefer-presence-queries': 'off',
+  'testing-library/prefer-query-by-disappearance': 'off',
+  'testing-library/prefer-screen-queries': 'off',
+  'testing-library/render-result-naming-convention': 'off',
+};
+
+// jest-dom: every rule here is a "use the nicer matcher" preference, and their
+// autofixes rewrite assertions (e.g. getAttribute() -> toHaveAttribute()), none
+// can hide a failing test. All off.
+export const jestDomRules = {
+  'jest-dom/prefer-checked': 'off',
+  'jest-dom/prefer-enabled-disabled': 'off',
+  'jest-dom/prefer-focus': 'off',
+  'jest-dom/prefer-in-document': 'off',
+  'jest-dom/prefer-required': 'off',
+  'jest-dom/prefer-to-have-attribute': 'off',
+  'jest-dom/prefer-to-have-class': 'off',
+  'jest-dom/prefer-to-have-style': 'off',
+  'jest-dom/prefer-to-have-text-content': 'off',
+  'jest-dom/prefer-to-have-value': 'off',
+};
