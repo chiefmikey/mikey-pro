@@ -37,21 +37,35 @@ const VITEST_KEPT_JEST_RULES = new Set([
   'jest/valid-expect',
   'jest/valid-expect-in-promise',
 ]);
-export const vitestRelaxedJestRules =
-  jestGlobalPackage === 'vitest'
-    ? Object.fromEntries(
-        Object.keys(jest.configs['flat/all'].rules)
-          .filter((name) => !VITEST_KEPT_JEST_RULES.has(name))
-          .map((name) => [name, 'off']),
-      )
-    : {};
+// Rule fragments that depend on which test framework a package uses. Called
+// once for the project root and again for each workspace member that differs.
+export const jestFrameworkRules = ({
+  declaresJestGlobals: declares,
+  globalPackage,
+}) => ({
+  // The autofix always imports from '@jest/globals' regardless of globalPackage,
+  // so only enable it when the package declares that dependency (else it injects
+  // a broken or undeclared import into Vitest-globals / plain-jest repos).
+  preferImporting: declares ? 'error' : 'off',
+  relaxed:
+    globalPackage === 'vitest'
+      ? Object.fromEntries(
+          Object.keys(jest.configs['flat/all'].rules)
+            .filter((name) => !VITEST_KEPT_JEST_RULES.has(name))
+            .map((name) => [name, 'off']),
+        )
+      : {},
+  // Vitest's expect(value, message) takes a second argument (the failure
+  // message); Jest's does not. jest/valid-expect defaults to maxArgs 1.
+  validExpect: ['error', { maxArgs: globalPackage === 'vitest' ? 2 : 1 }],
+});
 
-// Vitest's expect(value, message) takes a second argument (the failure message);
-// Jest's does not. jest/valid-expect defaults to maxArgs 1 and would reject it.
-export const jestValidExpect = [
-  'error',
-  { maxArgs: jestGlobalPackage === 'vitest' ? 2 : 1 },
-];
+const rootFrameworkRules = jestFrameworkRules({
+  declaresJestGlobals,
+  globalPackage: jestGlobalPackage,
+});
+export const vitestRelaxedJestRules = rootFrameworkRules.relaxed;
+export const jestValidExpect = rootFrameworkRules.validExpect;
 
 // Testing Library and jest-dom rules for test files: correctness rules only.
 // Test files include .tsx since 10.3.6, so React component tests got both

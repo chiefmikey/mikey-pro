@@ -24,13 +24,13 @@ import {
   parseForESLint as yamlParseForESLint,
 } from 'yaml-eslint-parser';
 
+import { detectWorkspaceOverrides } from './jest-global-package.js';
 import {
   declaresJestGlobals,
   jestDomRules,
+  jestFrameworkRules,
   jestGlobalPackage,
-  jestValidExpect,
   testingLibraryRules,
-  vitestRelaxedJestRules,
 } from './testRules.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
@@ -183,10 +183,6 @@ export const ts = {
       'error',
       { checksVoidReturn: false },
     ],
-    // Off, like `checksVoidReturn` above: flags idiomatic callback-returning-
-    // value patterns such as `http.createServer(app.callback())` (Koa) that are
-    // not bugs. Added to `configs.all` in typescript-eslint 8.56.
-    '@typescript-eslint/strict-void-return': 'off',
     '@typescript-eslint/no-non-null-asserted-nullish-coalescing': 'error',
     '@typescript-eslint/no-redundant-type-constituents': 'error',
     '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error',
@@ -240,6 +236,10 @@ export const ts = {
         allowString: false,
       },
     ],
+    // Off, like `checksVoidReturn` above: flags idiomatic callback-returning-
+    // value patterns such as `http.createServer(app.callback())` (Koa) that are
+    // not bugs. Added to `configs.all` in typescript-eslint 8.56.
+    '@typescript-eslint/strict-void-return': 'off',
     '@typescript-eslint/switch-exhaustiveness-check': 'error',
     '@typescript-eslint/unbound-method': 'off',
     '@typescript-eslint/use-unknown-in-catch-callback-variable': 'off',
@@ -450,92 +450,117 @@ export const json5 = {
   },
 };
 
-// Jest JavaScript files
-export const jestJs = {
-  files: [
-    '**/*.{test,spec}.{js,jsx,mjs,cjs}',
-    '**/__tests__/**/*.{js,jsx,mjs,cjs}',
-    '**/__mocks__/**/*.{js,jsx,mjs,cjs}',
-  ],
-  languageOptions: {
-    globals: { jest: true },
-  },
-  rules: {
-    ...jest.configs['flat/all'].rules,
-    ...jestDomRules,
-    // Disable rules requiring TypeScript type checking (not available in JS files)
-    'jest/no-error-equal': 'off',
-    'jest/no-unnecessary-assertion': 'off',
-    // The autofix always imports from '@jest/globals' regardless of globalPackage,
-    // so only enable it when the project declares that package (else it injects
-    // a broken or undeclared import into Vitest-globals / plain-jest repos).
-    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
-    'jest/prefer-spy-on': 'warn',
-    'jest/require-top-level-describe': 'error',
-    'jest/unbound-method': 'off',
-    'jest/valid-expect': jestValidExpect,
-    ...vitestRelaxedJestRules,
-    'jest/valid-expect-with-promise': 'off',
-    ...testingLibraryRules,
-    'unicorn/no-array-callback-reference': 'off',
-    'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
-  },
-  settings: {
-    jest: {
-      // Recognize `import { describe, it, expect } from '<pkg>'` as test globals.
-      // Detected per consumer project ('@jest/globals' or 'vitest'); never hardcode.
-      globalPackage: jestGlobalPackage,
+// Test-file globs shared by the root Jest overrides and the per-workspace ones.
+const JEST_JS_GLOBS = [
+  '**/*.{test,spec}.{js,jsx,mjs,cjs}',
+  '**/__tests__/**/*.{js,jsx,mjs,cjs}',
+  '**/__mocks__/**/*.{js,jsx,mjs,cjs}',
+];
+const JEST_TS_GLOBS = [
+  '**/*.{test,spec}.{ts,tsx,mts,cts}',
+  '**/__tests__/**/*.{ts,tsx,mts,cts}',
+  '**/__mocks__/**/*.{ts,tsx,mts,cts}',
+];
+
+// Build a Jest JavaScript override. `scope` is a workspace member directory
+// relative to the project root ('' for the root block).
+const makeJestJs = (settings, scope = '') => {
+  const framework = jestFrameworkRules(settings);
+  return {
+    files: JEST_JS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
+    languageOptions: {
+      globals: { jest: true },
     },
-  },
+    rules: {
+      ...jest.configs['flat/all'].rules,
+      ...jestDomRules,
+      // Disable rules requiring TypeScript type checking (not available in JS files)
+      'jest/no-error-equal': 'off',
+      'jest/no-unnecessary-assertion': 'off',
+      'jest/prefer-importing-jest-globals': framework.preferImporting,
+      'jest/prefer-spy-on': 'warn',
+      'jest/require-top-level-describe': 'error',
+      'jest/unbound-method': 'off',
+      'jest/valid-expect': framework.validExpect,
+      ...framework.relaxed,
+      'jest/valid-expect-with-promise': 'off',
+      ...testingLibraryRules,
+      'unicorn/no-array-callback-reference': 'off',
+      'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
+    },
+    settings: {
+      jest: {
+        // Recognize `import { describe, it, expect } from '<pkg>'` as test globals.
+        // Detected per project ('@jest/globals' or 'vitest'); never hardcode.
+        globalPackage: settings.globalPackage,
+      },
+    },
+  };
 };
 
-// Jest TypeScript files
-export const jestTs = {
-  files: [
-    '**/*.{test,spec}.{ts,tsx,mts,cts}',
-    '**/__tests__/**/*.{ts,tsx,mts,cts}',
-    '**/__mocks__/**/*.{ts,tsx,mts,cts}',
-  ],
-  languageOptions: {
-    globals: { jest: true },
-    parser: tsParser,
-    // Preserve the `ts` override's JSX + type-aware parserOptions (overrides.js:20-29).
-    // Flat config merges languageOptions per matching block in array order; this
-    // block matches after `ts`, and without an explicit parserOptions here a naive
-    // merge could drop JSX support for `.test.tsx`/`.spec.tsx` files. ESLint 10's
-    // languageOptions merge actually preserves keys the later block omits, but this
-    // is pinned explicitly so the behavior doesn't silently depend on merge internals.
-    parserOptions: {
-      ecmaFeatures: { jsx: true },
-      extraFileExtensions: ['.vue', '.svelte'],
-      project: true,
-      tsconfigRootDir: process.cwd(),
+// Build a Jest TypeScript override (see makeJestJs for `scope`).
+const makeJestTs = (settings, scope = '') => {
+  const framework = jestFrameworkRules(settings);
+  return {
+    files: JEST_TS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
+    languageOptions: {
+      globals: { jest: true },
+      parser: tsParser,
+      // Preserve the `ts` override's JSX + type-aware parserOptions (overrides.js:20-29).
+      // Flat config merges languageOptions per matching block in array order; this
+      // block matches after `ts`, and without an explicit parserOptions here a naive
+      // merge could drop JSX support for `.test.tsx`/`.spec.tsx` files. ESLint 10's
+      // languageOptions merge actually preserves keys the later block omits, but this
+      // is pinned explicitly so the behavior doesn't silently depend on merge internals.
+      parserOptions: {
+        ecmaFeatures: { jsx: true },
+        extraFileExtensions: ['.vue', '.svelte'],
+        project: true,
+        tsconfigRootDir: process.cwd(),
+      },
     },
-  },
-  rules: {
-    ...jest.configs['flat/all'].rules,
-    ...jestDomRules,
-    // The autofix always imports from '@jest/globals' regardless of globalPackage,
-    // so only enable it when the project declares that package (else it injects
-    // a broken or undeclared import into Vitest-globals / plain-jest repos).
-    'jest/prefer-importing-jest-globals': declaresJestGlobals ? 'error' : 'off',
-    'jest/prefer-spy-on': 'warn',
-    'jest/require-top-level-describe': 'error',
-    'jest/unbound-method': 'off',
-    'jest/valid-expect': jestValidExpect,
-    ...vitestRelaxedJestRules,
-    ...testingLibraryRules,
-    'unicorn/no-array-callback-reference': 'off',
-    'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
-  },
-  settings: {
-    jest: {
-      // Recognize `import { describe, it, expect } from '<pkg>'` as test globals.
-      // Detected per consumer project ('@jest/globals' or 'vitest'); never hardcode.
-      globalPackage: jestGlobalPackage,
+    rules: {
+      ...jest.configs['flat/all'].rules,
+      ...jestDomRules,
+      'jest/prefer-importing-jest-globals': framework.preferImporting,
+      'jest/prefer-spy-on': 'warn',
+      'jest/require-top-level-describe': 'error',
+      'jest/unbound-method': 'off',
+      'jest/valid-expect': framework.validExpect,
+      ...framework.relaxed,
+      ...testingLibraryRules,
+      'unicorn/no-array-callback-reference': 'off',
+      'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
     },
-  },
+    settings: {
+      jest: {
+        globalPackage: settings.globalPackage,
+      },
+    },
+  };
 };
+
+// Jest JavaScript files
+export const jestJs = makeJestJs({
+  declaresJestGlobals,
+  globalPackage: jestGlobalPackage,
+});
+
+// Jest TypeScript files
+export const jestTs = makeJestTs({
+  declaresJestGlobals,
+  globalPackage: jestGlobalPackage,
+});
+
+// Monorepo: workspace members whose test framework differs from the root's get
+// their own scoped blocks (after the root ones, so they win). Empty for a
+// single-package project.
+export const workspaceJestOverrides = detectWorkspaceOverrides().flatMap(
+  ({ relative, settings }) => [
+    makeJestJs(settings, relative),
+    makeJestTs(settings, relative),
+  ],
+);
 
 // Cypress files
 export const cypressConfig = {
@@ -561,5 +586,6 @@ export const baseOverrides = [
   json5,
   jestJs,
   jestTs,
+  ...workspaceJestOverrides,
   cypressConfig,
 ];
