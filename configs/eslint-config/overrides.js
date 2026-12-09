@@ -183,6 +183,10 @@ export const ts = {
       'error',
       { checksVoidReturn: false },
     ],
+    // Off, like `checksVoidReturn` above: flags idiomatic callback-returning-
+    // value patterns such as `http.createServer(app.callback())` (Koa) that are
+    // not bugs. Added to `configs.all` in typescript-eslint 8.56.
+    '@typescript-eslint/strict-void-return': 'off',
     '@typescript-eslint/no-non-null-asserted-nullish-coalescing': 'error',
     '@typescript-eslint/no-redundant-type-constituents': 'error',
     '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'error',
@@ -307,8 +311,24 @@ export const yaml = {
     'yml/no-empty-sequence-entry': 'error',
     'yml/no-irregular-whitespace': 'error',
     'yml/no-tab-indent': 'error',
-    'yml/quotes': ['warn', { avoidEscape: true, prefer: 'double' }],
+    // Must agree with the shared Prettier config (`singleQuote: true`), which
+    // the pre-commit formatter applies to YAML too. `prefer: 'double'` made
+    // every quoted workflow string a warning that the formatter re-created.
+    'yml/quotes': ['warn', { avoidEscape: true, prefer: 'single' }],
     'yml/require-string-key': 'error',
+  },
+};
+
+// CI workflow files (GitHub Actions / Gitea Actions). A bare trigger key such
+// as `workflow_dispatch:` (null value) is the documented idiom, so the
+// empty-mapping-value rule must not flag it.
+export const yamlWorkflows = {
+  files: [
+    '**/.github/workflows/*.{yaml,yml}',
+    '**/.gitea/workflows/*.{yaml,yml}',
+  ],
+  rules: {
+    'yml/no-empty-mapping-value': 'off',
   },
 };
 
@@ -532,6 +552,7 @@ export const baseOverrides = [
   scss,
   less,
   yaml,
+  yamlWorkflows,
   toml,
   md,
   packageJson,

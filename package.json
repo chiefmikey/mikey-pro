@@ -1,6 +1,6 @@
 {
   "name": "mikey-pro",
-  "version": "10.3.19",
+  "version": "10.3.20",
   "description": "Mikey Pro",
   "type": "module",
   "scripts": {
@@ -58,7 +58,10 @@
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
-  "files": ["README.md", "LICENSE"],
+  "files": [
+    "README.md",
+    "LICENSE"
+  ],
   "homepage": "https://github.com/chiefmikey/mikey-pro#readme",
   "repository": {
     "type": "git",
