@@ -17,19 +17,9 @@ _mp_root=${${(%):-%x}:A:h:h}
 _mp_ver=$(node -p "require('$_mp_root/configs/package.json').version")
 _mp_pkgs=(configs configs/eslint-config configs/eslint-config-angular configs/eslint-config-react \
   configs/eslint-config-svelte configs/eslint-config-vue configs/prettier-config configs/stylelint-config configs/ruff-config)
-_mp_last_otp=""
+source "$_mp_root/scripts/release-otp.zsh"
 
-_mp_fresh_otp() {
-  local code
-  for _ in {1..40}; do
-    code=$(secret npmjs.com totp 2>/dev/null)
-    if [[ -n $code && $code != $_mp_last_otp ]]; then _mp_last_otp=$code; REPLY=$code; return 0; fi
-    sleep 3
-  done
-  return 1
-}
-
-_mp_fresh_otp || { echo "no fresh code"; return 1; }
+_mp_fresh_otp || { echo "no fresh code (1Password throttled or no new code)"; return 1; }
 NPM_USER=$(secret npmjs.com username) NPM_PW=$(secret npmjs.com password) NPM_OTP=$REPLY \
 expect -c '
   set timeout 60
