@@ -2,7 +2,8 @@
 // Turns an audit-fix plan into one branch and one pull request per repository.
 //
 //   verify: in a scratch worktree of the default branch, apply the fix, check
-//           that nothing got worse, and commit what passed.
+//           that nothing got worse, and commit what passed. Lint rules that
+//           now report more errors are named, but hold nothing.
 //   open:   push, open the pull request and run `cicd ready`, which queues it
 //           to merge once CI passes. A repo with no CI is left open, with the
 //           merge command `cicd ready` printed. A repo with no remote has no
@@ -15,23 +16,29 @@
 //
 // A recipe is for a lockfile the ladder cannot clear: FILE maps "repo/lockfile"
 // to a list of npm argument lists, proven by hand in a scratch copy first.
+// DIR/recipes.json is used when --recipes is not given.
+//
+// The job is clearing critical advisories, unless DIR/goal.json says otherwise.
+// pickup-plan.mjs writes { "kind": "pickup", "version": "X.Y.Z" } there, to move
+// mikey-pro to that release. --urgent is for security work only.
 //
 // A repo with a result file under DIR/results is not done again.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 
 import { climb, critical, npm } from './audit-fix.mjs';
+import { nodePinProblems } from './audit-node-pins.mjs';
 import { git, pool } from './audit-sweep.mjs';
+import { compare, lockedVersions } from './pickup-sweep.mjs';
 
 const run = promisify(execFile);
-const BRANCH = 'fix/audit-critical-advisories';
-const TITLE = 'fix(deps): clear critical npm advisories';
 const MINUTE = 60_000;
 const CLEARED = new Set(['clean', 'refresh', 'upgrade', 'recipe']);
+const ESLINT_CONFIG = /^eslint\.config\.[cm]?[jt]s$/u;
 
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const slug = (name) => name.replaceAll('/', '__');
@@ -59,15 +66,65 @@ const attempt = async (cwd, command, arguments_, minutes = 15) => {
   }
 };
 
-// `fatal` counts files eslint could not parse at all. A null result means no
-// eslint; null counts mean it wrote no report.
-const lintCounts = async (directory) => {
-  const binary = path.join(directory, 'node_modules/.bin/eslint');
-  if (!existsSync(binary)) {
-    return null;
+// Errors per rule id. A file eslint could not parse has no rule.
+const byRule = (results) => {
+  const rules = {};
+  for (const { messages } of results) {
+    for (const { fatal, ruleId, severity } of messages) {
+      if (severity === 2) {
+        const rule = fatal ? 'parse error' : (ruleId ?? 'no rule');
+        rules[rule] = (rules[rule] ?? 0) + 1;
+      }
+    }
   }
-  const report = path.join(directory, '.audit-lint.json');
-  const { code } = await attempt(directory, binary, [
+  return rules;
+};
+
+// The root when it has a config, else each tracked folder that has one. A folder
+// at or under another lockfile belongs to that one.
+const lintFolders = async (directory) => {
+  const names = await readdir(directory);
+  if (names.some((name) => ESLINT_CONFIG.test(name))) {
+    return ['.'];
+  }
+  const { stdout } = await attempt(directory, 'git', [
+    'ls-files',
+    '--',
+    '*eslint.config.*',
+    '*package-lock.json',
+  ]);
+  const tracked = stdout.split('\n');
+  const others = tracked
+    .filter((file) => path.basename(file) === 'package-lock.json')
+    .map((file) => path.dirname(file))
+    .filter((folder) => folder !== '.');
+  const folders = tracked
+    .filter((file) => ESLINT_CONFIG.test(path.basename(file)))
+    .map((file) => path.dirname(file))
+    .filter((folder) =>
+      others.every((other) => !`${folder}/`.startsWith(`${other}/`)),
+    );
+  return folders.length > 0 ? [...new Set(folders)] : ['.'];
+};
+
+// eslint puts its reason under a version banner and above a stack trace, so
+// there the tail of the output would be stack frames.
+const lintFailure = (output) => {
+  const [, message] = output.split(/^ESLint: .*$/mu);
+  return message === undefined
+    ? output.trim().slice(-300).trim()
+    : message
+        .replaceAll(/^\s+at .*$/gmu, '')
+        .trim()
+        .slice(0, 300);
+};
+
+const eslintIn = (directory) =>
+  path.join(directory, 'node_modules/.bin/eslint');
+
+const lintFolder = async (cwd, binary) => {
+  const report = path.join(cwd, '.audit-lint.json');
+  const { code, output } = await attempt(cwd, binary, [
     '.',
     '--format',
     'json',
@@ -75,15 +132,153 @@ const lintCounts = async (directory) => {
     report,
   ]);
   if (!existsSync(report)) {
-    return { code, errors: null, fatal: null };
+    const error = lintFailure(output) || `eslint exited ${code}`;
+    return { code, error, errors: null, fatal: null };
   }
   const results = await readJson(report);
   await rm(report);
+  return { code, results };
+};
+
+// `fatal` counts files eslint could not parse at all. A null result means no
+// eslint; null counts mean a run wrote no report, and `error` says why.
+export const lintCounts = async (directory) => {
+  const runs = (await lintFolders(directory)).map((folder) => {
+    const cwd = path.join(directory, folder);
+    const own = eslintIn(cwd);
+    return { binary: existsSync(own) ? own : eslintIn(directory), cwd };
+  });
+  if (!runs.some(({ binary }) => existsSync(binary))) {
+    return null;
+  }
+  const results = [];
+  let code = 0;
+  for (const { binary, cwd } of runs) {
+    const linted = await lintFolder(cwd, binary);
+    if (!linted.results) {
+      return linted;
+    }
+    code = Math.max(code, linted.code);
+    results.push(...linted.results);
+  }
   const total = (key) => results.reduce((sum, file) => sum + file[key], 0);
   return {
     code,
     errors: total('errorCount'),
     fatal: total('fatalErrorCount'),
+    rules: byRule(results),
+  };
+};
+
+/** `{ rule: [before, after] }` for what rose; nothing without both reports. */
+export const rose = (before, after) =>
+  before?.rules && after?.rules
+    ? Object.fromEntries(
+        Object.entries(after.rules)
+          .map(([rule, count]) => [rule, [before.rules[rule] ?? 0, count]])
+          .filter(([, [was, now]]) => now > was),
+      )
+    : undefined;
+
+// One note per lockfile that has something to say, naming the lockfile only when
+// there is more than one. Only a verify result has locks.
+const lockNotes = (locks, label, textOf) => {
+  const noted = (locks ?? []).filter((lock) => textOf(lock));
+  return noted
+    .map((lock) => {
+      const where = noted.length > 1 ? ` (${lock.lockfile})` : '';
+      return `${label}${where}: ${textOf(lock)}`;
+    })
+    .join('; ');
+};
+
+const risenRules = (lock) =>
+  Object.entries(lock.rose ?? {})
+    .map(([rule, [was, now]]) => `${rule} ${was}->${now}`)
+    .join(', ');
+
+const lintError = (lock) => lock.after.lint?.error?.split('\n')[0];
+
+const prettierIn = (directory) =>
+  path.join(directory, 'node_modules/.bin/prettier');
+
+// npm rewrites a manifest in its own style, expanding short arrays. Only one
+// that prettier already agreed with is handed back to it.
+export const cleanManifests = async (directory) => {
+  const clean = new Map();
+  if (!existsSync(prettierIn(directory))) {
+    return clean;
+  }
+  const tracked = await git(directory, 'ls-files', '--', '*package.json');
+  for (const name of tracked.split('\n')) {
+    if (path.basename(name) === 'package.json') {
+      const { code } = await attempt(directory, prettierIn(directory), [
+        '--check',
+        name,
+      ]);
+      if (code === 0) {
+        const file = path.join(directory, name);
+        clean.set(file, await readFile(file, 'utf8'));
+      }
+    }
+  }
+  return clean;
+};
+
+// A prettier that is gone or fails leaves the file as npm wrote it.
+export const reformat = async (directory, clean) => {
+  if (!existsSync(prettierIn(directory))) {
+    return;
+  }
+  for (const [file, original] of clean) {
+    if ((await readFile(file, 'utf8')) !== original) {
+      await attempt(directory, prettierIn(directory), ['--write', file]);
+    }
+  }
+};
+
+const SECURITY = {
+  branch: 'fix/audit-critical-advisories',
+  climb,
+  findings: critical,
+  left: (findings) => `${findings.length} critical left`,
+  summary: 'Clears every critical npm advisory on the default branch.',
+  title: 'fix(deps): clear critical npm advisories',
+};
+
+// What is still locked below `version`. No mikey-pro at all means the uninstall
+// worked and the install did not.
+const stillBehind = async (directory, version) => {
+  const file = path.join(directory, 'package-lock.json');
+  const locked = lockedVersions(await readFile(file, 'utf8'));
+  if (locked.length === 0) {
+    return ['no mikey-pro package is locked'];
+  }
+  return locked
+    .filter((found) => compare(found.version, version) < 0)
+    .map((found) => `${found.name}@${found.version} is still below ${version}`);
+};
+
+/** What a plan is for, from its goal.json; undefined is the security job. */
+export const goalFor = (data) => {
+  if (data === undefined) {
+    return SECURITY;
+  }
+  if (data?.kind !== 'pickup') {
+    throw new Error(`unknown goal kind: ${data?.kind}`);
+  }
+  const { version } = data;
+  if (!/^\d+\.\d+\.\d+$/u.test(version)) {
+    throw new Error(`goal version is not X.Y.Z: ${version}`);
+  }
+  // No `climb`: the advisory ladder must not stand in for a missing recipe.
+  return {
+    branch: `chore/mikey-pro-${version}`,
+    findings: (directory) => stillBehind(directory, version),
+    kind: 'pickup',
+    left: (findings) => findings.join(', '),
+    summary: `Moves the shared lint and format config to ${version}.`,
+    title: `chore(deps): move mikey-pro to ${version}`,
   };
 };
 
@@ -157,7 +352,7 @@ const measure = async (directory, { full, lint }) => {
 const dropModules = (directory) =>
   rm(path.join(directory, 'node_modules'), { force: true, recursive: true });
 
-const addWorktree = async (repo, tree, start) => {
+const addWorktree = async (repo, tree, { branch, start }) => {
   if (existsSync(tree)) {
     // An interrupted run left it: put its edits back. A tree on any other
     // commit would carry unrelated changes into the fix.
@@ -169,12 +364,12 @@ const addWorktree = async (repo, tree, start) => {
     return;
   }
   // The branch of an earlier sweep goes only when every commit on it landed.
-  if ((await git(repo, 'branch', '--list', BRANCH)).trim() !== '') {
-    const pending = await git(repo, 'cherry', start, BRANCH);
+  if ((await git(repo, 'branch', '--list', branch)).trim() !== '') {
+    const pending = await git(repo, 'cherry', start, branch);
     if (/^\+/mu.test(pending)) {
-      throw new Error(`${BRANCH} holds commits that are not in ${start}`);
+      throw new Error(`${branch} holds commits that are not in ${start}`);
     }
-    await gitWithHooks(repo, 'branch', '-D', BRANCH);
+    await gitWithHooks(repo, 'branch', '-D', branch);
   }
   await gitWithHooks(
     repo,
@@ -182,7 +377,7 @@ const addWorktree = async (repo, tree, start) => {
     'add',
     '--quiet',
     '-b',
-    BRANCH,
+    branch,
     tree,
     start,
   );
@@ -207,21 +402,21 @@ const startingPoint = async (repo) => {
 
 // Fast-forward only: newer commits, or uncommitted edits to the same files, stop
 // it.
-const mergeLocal = async (root, { base, repo }) => {
+const mergeLocal = async (root, { base, repo }, { branch }) => {
   const checkout = path.join(root, repo);
   const current = (await git(checkout, 'branch', '--show-current')).trim();
   if (current !== base) {
     return { note: `checkout is on ${current}, not ${base}`, repo };
   }
-  await gitWithHooks(checkout, 'merge', '--ff-only', '--quiet', BRANCH);
+  await gitWithHooks(checkout, 'merge', '--ff-only', '--quiet', branch);
   return { local: true, queued: true, repo };
 };
 
-const replay = async (directory, commands) => {
+const replay = async (directory, commands, goal) => {
   for (const arguments_ of commands) {
     await npm(directory, ...arguments_);
   }
-  const findings = await critical(directory);
+  const findings = await goal.findings(directory);
   return {
     findings,
     specs: commands.map((arguments_) => arguments_.join(' ')),
@@ -229,21 +424,22 @@ const replay = async (directory, commands) => {
   };
 };
 
-const verifyRepo = async ({ out, plan, recipes, root }) => {
+const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
   const repo = path.join(root, plan.repo);
   const tree = path.join(out, 'wt', slug(plan.repo));
   const outcome = { held: [], locks: [], repo: plan.repo };
   const recipe = (lockfile) => recipes[`${plan.repo}/${lockfile}`];
   if (
     plan.lockfiles.some(
-      (lock) => !CLEARED.has(lock.tier) && !recipe(lock.lockfile),
+      (lock) =>
+        !recipe(lock.lockfile) && !(goal.climb && CLEARED.has(lock.tier)),
     )
   ) {
     return { ...outcome, held: ['the plan does not clear every lockfile'] };
   }
   const { base, local, start } = await startingPoint(repo);
   Object.assign(outcome, { base, local });
-  await addWorktree(repo, tree, start);
+  await addWorktree(repo, tree, { branch: goal.branch, start });
   const workflows = await git(
     tree,
     'ls-files',
@@ -260,19 +456,29 @@ const verifyRepo = async ({ out, plan, recipes, root }) => {
       lint: Boolean(commands ?? specs),
     };
     const before = await measure(directory, checks);
+    // Asked now, while the old install's prettier is still there.
+    const clean = await cleanManifests(directory);
     await dropModules(directory);
     const step = commands
-      ? await replay(directory, commands)
-      : await climb(directory);
+      ? await replay(directory, commands, goal)
+      : await goal.climb(directory);
     if (!CLEARED.has(step.tier)) {
-      outcome.held.push(`${lockfile}: ${step.findings.length} critical left`);
+      outcome.held.push(`${lockfile}: ${goal.left(step.findings)}`);
       continue;
     }
     const after = await measure(directory, checks);
+    await reformat(directory, clean);
     outcome.held.push(
       ...problems(before, after).map((why) => `${lockfile}: ${why}`),
+      ...(await nodePinProblems(tree, lockfile)),
     );
-    outcome.locks.push({ after, before, lockfile, specs: step.specs });
+    outcome.locks.push({
+      after,
+      before,
+      lockfile,
+      rose: rose(before.lint, after.lint),
+      specs: step.specs,
+    });
   }
   if (outcome.held.length === 0) {
     const status = await git(tree, 'diff', '--name-only');
@@ -283,7 +489,7 @@ const verifyRepo = async ({ out, plan, recipes, root }) => {
       outcome.held.push('nothing to change: the default branch is clean');
     } else {
       await gitWithHooks(tree, 'add', '--', ...changed);
-      await gitWithHooks(tree, 'commit', '--quiet', '-m', TITLE);
+      await gitWithHooks(tree, 'commit', '--quiet', '-m', goal.title);
       outcome.ready = true;
     }
   }
@@ -293,9 +499,9 @@ const verifyRepo = async ({ out, plan, recipes, root }) => {
   return outcome;
 };
 
-const describeChange = (locks) =>
+export const describeChange = (locks, { summary }) =>
   [
-    'Clears every critical npm advisory on the default branch.',
+    summary,
     '',
     ...locks.map(
       (lock) =>
@@ -303,7 +509,7 @@ const describeChange = (locks) =>
     ),
   ].join('\n');
 
-const openPull = async (tree, name) => {
+const openPull = async (tree, name, branch) => {
   const listed = await attempt(tree, 'gitea-api', [
     '--json',
     'raw',
@@ -314,10 +520,10 @@ const openPull = async (tree, name) => {
     return;
   }
   const pulls = JSON.parse(listed.stdout);
-  return pulls.find((pull) => pull.head.ref === BRANCH)?.number.toString();
+  return pulls.find((pull) => pull.head.ref === branch)?.number.toString();
 };
 
-const openRepo = async ({ out, outcome, urgent }) => {
+const openRepo = async ({ goal, out, outcome, urgent }) => {
   const tree = path.join(out, 'wt', slug(outcome.repo));
   const remote = (await git(tree, 'remote', 'get-url', 'origin')).trim();
   const name = remote
@@ -329,20 +535,20 @@ const openRepo = async ({ out, outcome, urgent }) => {
   if (remote.includes('github.com')) {
     return { ...result, note: 'GitHub repo: open and merge by hand' };
   }
-  await gitWithHooks(tree, 'push', '--quiet', '-u', 'origin', BRANCH);
+  await gitWithHooks(tree, 'push', '--quiet', '-u', 'origin', goal.branch);
   const created = await attempt(tree, 'gitea-api', [
     '--repo',
     name,
     '--json',
     'create-pr',
     outcome.base,
-    BRANCH,
-    TITLE,
-    describeChange(outcome.locks),
+    goal.branch,
+    goal.title,
+    describeChange(outcome.locks, goal),
   ]);
   result.pr = /"number":\s*(?<number>\d+)/u.exec(created.output)?.groups.number;
   // A second run finds the pull request the first one opened.
-  result.pr ??= await openPull(tree, name);
+  result.pr ??= await openPull(tree, name, goal.branch);
   if (!result.pr) {
     return { ...result, note: `PR not created: ${created.output.slice(-300)}` };
   }
@@ -392,6 +598,21 @@ const pullState = async ({ name, pr }) => {
   return pull.state === 'open' ? (pull.ci_gate?.state ?? 'no CI') : pull.state;
 };
 
+const readGoal = async (out, urgent) => {
+  const file = path.join(out, 'goal.json');
+  const goal = goalFor(existsSync(file) ? await readJson(file) : undefined);
+  if (goal.kind === 'pickup' && urgent !== undefined) {
+    throw new Error('--urgent marks security work, not a mikey-pro pickup');
+  }
+  return goal;
+};
+
+const readRecipes = async (out, flag) => {
+  const own = path.join(out, 'recipes.json');
+  const file = flag ?? (existsSync(own) ? own : undefined);
+  return file ? readJson(file) : {};
+};
+
 const main = async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -417,6 +638,7 @@ const main = async () => {
     throw new Error('--jobs takes a whole number of 1 or more');
   }
   const out = path.resolve(values.plan);
+  const goal = await readGoal(out, values.urgent);
   const only = values.only?.split(',');
   const skip = values.skip?.split(',') ?? [];
   const plans = (await readJson(path.join(out, 'plan.json'))).filter(
@@ -425,7 +647,7 @@ const main = async () => {
       (!only || only.includes(plan.repo)) &&
       !skip.some((prefix) => plan.repo.startsWith(prefix)),
   );
-  const recipes = values.recipes ? await readJson(values.recipes) : {};
+  const recipes = await readRecipes(out, values.recipes);
   const resultFile = (step, plan) =>
     path.join(out, 'results', `${step}-${slug(plan.repo)}.json`);
   await mkdir(path.join(out, 'results'), { recursive: true });
@@ -460,7 +682,8 @@ const main = async () => {
     let result;
     try {
       if (phase === 'verify') {
-        result = await verifyRepo({ out, plan, recipes, root: values.root });
+        const { root } = values;
+        result = await verifyRepo({ goal, out, plan, recipes, root });
       } else {
         const verified = resultFile('verify', plan);
         const outcome = existsSync(verified) ? await readJson(verified) : {};
@@ -468,8 +691,8 @@ const main = async () => {
           return;
         }
         result = outcome.local
-          ? await mergeLocal(values.root, outcome)
-          : await openRepo({ out, outcome, urgent });
+          ? await mergeLocal(values.root, outcome, goal)
+          : await openRepo({ goal, out, outcome, urgent });
       }
     } catch (error) {
       result = {
@@ -484,9 +707,13 @@ const main = async () => {
       (result.mergeCommand
         ? `PR ${result.pr} waits for a no-CI merge`
         : result.note?.trimEnd().split('\n').at(-1));
-    console.log(
-      `${passed ? 'ok  ' : 'HELD'} ${plan.repo} ${passed ? '' : why}`.trimEnd(),
-    );
+    const line =
+      `${passed ? 'ok  ' : 'HELD'} ${plan.repo} ${passed ? '' : why}`.trimEnd();
+    const notes = [
+      lockNotes(result.locks, 'rose', risenRules),
+      lockNotes(result.locks, 'lint did not run', lintError),
+    ];
+    console.log([line, ...notes].filter(Boolean).join(' '));
   });
 };
 
