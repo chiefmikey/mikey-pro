@@ -216,6 +216,36 @@ export const detectJestGlobals = (startDirectory = process.cwd()) => {
   return settingsFor(new Set());
 };
 
+// `directory` and every parent of it, nearest first.
+const selfAndParents = (directory) => {
+  const parent = path.dirname(directory);
+  return parent === directory
+    ? [directory]
+    : [directory, ...selfAndParents(parent)];
+};
+
+/**
+ * Whether the project at `startDirectory` declares any '@testing-library/*'
+ * package: in its own package.json, in any parent one, or in a workspace member
+ * of either. Never throws; an unreadable package.json answers true, which keeps
+ * eslint-plugin-testing-library at its default (report everywhere).
+ * @param {string} [startDirectory] Directory to start the upward search from
+ * @returns {boolean} False only when nothing in the project declares it
+ */
+export const declaresTestingLibrary = (startDirectory = process.cwd()) => {
+  try {
+    return selfAndParents(path.resolve(startDirectory))
+      .filter((directory) => hasPackageJson(directory))
+      .flatMap((directory) => [
+        ...collectDeclaredNames(readJson(path.join(directory, PACKAGE_JSON))),
+        ...declaredByMembers(directory),
+      ])
+      .some((name) => name.startsWith('@testing-library/'));
+  } catch {
+    return true;
+  }
+};
+
 /**
  * Workspace members under `root` whose own package.json declares a test
  * framework and resolves differently from the root. The flat config emits one

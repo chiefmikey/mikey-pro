@@ -2,13 +2,23 @@
 // plugin's Vitest relaxation, jest/valid-expect options, and the Testing
 // Library and jest-dom correctness-only sets.
 import jest from 'eslint-plugin-jest';
+import globals from 'globals';
 
-import { detectJestGlobals } from './jest-global-package.js';
+import {
+  declaresTestingLibrary,
+  detectJestGlobals,
+} from './jest-global-package.js';
 
 // Computed once at module load from the consumer's nearest package.json
 const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
   detectJestGlobals();
 export { declaresJestGlobals, jestGlobalPackage };
+
+// describe, it, expect and friends, for projects that use them unimported
+// (Jest's default, Vitest's `globals: true`); without them no-undef flags every
+// call. Both sets everywhere: a project can be midway between frameworks, and a
+// name from the wrong one throws as soon as the test runs.
+export const testGlobals = { ...globals.jest, ...globals.vitest };
 
 // Vitest projects get the jest plugin's correctness rules only. Since 10.3.14
 // Vitest tests are recognised by eslint-plugin-jest, so its opinionated Jest
@@ -106,6 +116,15 @@ export const testingLibraryRules = {
   'testing-library/prefer-screen-queries': 'off',
   'testing-library/render-result-naming-convention': 'off',
 };
+
+// The plugin's default ("aggressive reporting") treats any `render`, `screen`
+// or `findBy*` call as Testing Library's, so wrappers like './test-utils' are
+// covered. In a project that does not use Testing Library that flags correct
+// code: react-dom's `root.render()` inside act(), which React requires. There,
+// 'off' limits the rules to files importing '@testing-library/*' directly.
+export const testingLibrarySettings = declaresTestingLibrary()
+  ? {}
+  : { 'testing-library/utils-module': 'off' };
 
 // jest-dom: every rule here is a "use the nicer matcher" preference, and their
 // autofixes rewrite assertions (e.g. getAttribute() -> toHaveAttribute()), none

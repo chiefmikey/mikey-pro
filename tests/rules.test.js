@@ -143,3 +143,22 @@ describe('Framework-Specific Rules', () => {
     expect(Array.isArray(messages)).toBe(true);
   });
 });
+
+describe('TypeScript rules that contradict each other', () => {
+  it('never demands the non-null `!` that another rule forbids', async () => {
+    const eslint = new ESLint({
+      cwd: rootDir,
+      overrideConfigFile: join(rootDir, 'configs', 'eslint-config', 'index.js'),
+    });
+    const { rules } = await eslint.calculateConfigForFile(
+      join(rootDir, 'src', 'example.ts'),
+    );
+
+    expect(rules['@typescript-eslint/no-non-null-assertion']).toStrictEqual([
+      2,
+    ]);
+    expect(
+      rules['@typescript-eslint/non-nullable-type-assertion-style'][0],
+    ).toBe(0);
+  });
+});
