@@ -15,7 +15,7 @@
 export function setLockfileVersion(content, newVersion) {
   const lock = JSON.parse(content);
 
-  if (JSON.stringify(lock, null, 2) + '\n' === content) {
+  if (`${JSON.stringify(lock, null, 2)}\n` === content) {
     if (typeof lock.version === 'string') {
       lock.version = newVersion;
     }
@@ -27,16 +27,16 @@ export function setLockfileVersion(content, newVersion) {
 
   // Everything before the "packages" key is scalar metadata (name, version,
   // lockfileVersion, requires), so the first "version" there is the top-level one.
-  const packagesIndex = content.search(/"packages"\s*:/);
+  const packagesIndex = content.search(/"packages"\s*:/u);
   const head = packagesIndex === -1 ? content : content.slice(0, packagesIndex);
   const tail = packagesIndex === -1 ? '' : content.slice(packagesIndex);
 
   return (
-    head.replace(/("version"\s*:\s*")[^"]*(")/, `$1${newVersion}$2`) +
+    head.replace(/("version"\s*:\s*")[^"]*(")/u, `$1${newVersion}$2`) +
     // `[^{}]*?` keeps the match inside the root entry (name/version/license
     // precede its first nested object), never a dependency's version.
     tail.replace(
-      /("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")[^"]*(")/,
+      /("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")[^"]*(")/u,
       `$1${newVersion}$2`,
     )
   );

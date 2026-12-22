@@ -1,17 +1,20 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
+const rootDir = path.join(__dirname, '..');
 
 describe('ESLint Configuration Loading', () => {
   it('should load core config without errors', async () => {
-    const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+    const configPath = path.join(
+      rootDir,
+      'configs',
+      'eslint-config',
+      'index.js',
+    );
 
     // Skip if config file doesn't exist
     if (!existsSync(configPath)) {
@@ -26,7 +29,7 @@ describe('ESLint Configuration Loading', () => {
   });
 
   it('should load React config without errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-react',
@@ -39,7 +42,7 @@ describe('ESLint Configuration Loading', () => {
   });
 
   it('should load Vue config without errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-vue',
@@ -52,7 +55,7 @@ describe('ESLint Configuration Loading', () => {
   });
 
   it('should load Svelte config without errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-svelte',
@@ -65,7 +68,7 @@ describe('ESLint Configuration Loading', () => {
   });
 
   it('should load Angular config without errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-angular',
@@ -78,7 +81,12 @@ describe('ESLint Configuration Loading', () => {
   });
 
   it('should load base config without errors', async () => {
-    const configPath = join(rootDir, 'configs', 'eslint-config', 'flat.js');
+    const configPath = path.join(
+      rootDir,
+      'configs',
+      'eslint-config',
+      'flat.js',
+    );
     const config = await import(configPath);
 
     expect(config.default).toBeDefined();
@@ -88,7 +96,7 @@ describe('ESLint Configuration Loading', () => {
 
 describe('ESLint Configuration Execution', () => {
   it('should create ESLint instance with core config', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
@@ -97,7 +105,7 @@ describe('ESLint Configuration Execution', () => {
   });
 
   it('should create ESLint instance with React config', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-react',
@@ -111,7 +119,7 @@ describe('ESLint Configuration Execution', () => {
   });
 
   it('should create ESLint instance with Vue config', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-vue',
@@ -125,7 +133,7 @@ describe('ESLint Configuration Execution', () => {
   });
 
   it('should create ESLint instance with Svelte config', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-svelte',
@@ -139,7 +147,7 @@ describe('ESLint Configuration Execution', () => {
   });
 
   it('should create ESLint instance with Angular config', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-angular',

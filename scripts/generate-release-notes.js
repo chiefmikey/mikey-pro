@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execSync } from 'child_process';
+import { execSync } from 'node:child_process';
 
 function getLatestTag() {
   try {
@@ -28,98 +28,74 @@ function getCommitsSinceTag(tag) {
     .filter(Boolean);
 }
 
+// First match wins, so the order of these entries matters.
+const CATEGORY_MATCHERS = [
+  { includes: ['breaking', '!:'], name: 'breaking' },
+  { includes: ['feature', 'add'], name: 'features', prefix: 'feat' },
+  { includes: ['bug', 'issue'], name: 'fixes', prefix: 'fix' },
+  { includes: ['readme', 'documentation'], name: 'docs', prefix: 'docs' },
+];
+
+function categoryOf(commit) {
+  const lower = commit.toLowerCase();
+  const match = CATEGORY_MATCHERS.find(
+    ({ includes, prefix }) =>
+      (prefix && lower.startsWith(prefix)) ||
+      includes.some((word) => lower.includes(word)),
+  );
+  return match?.name ?? 'chore';
+}
+
 function categorizeCommits(commits) {
-  const features = [];
-  const fixes = [];
-  const docs = [];
-  const chore = [];
-  const breaking = [];
+  const categories = {
+    breaking: [],
+    chore: [],
+    docs: [],
+    features: [],
+    fixes: [],
+  };
 
   for (const commit of commits) {
-    const lower = commit.toLowerCase();
-
-    if (lower.includes('breaking') || lower.includes('!:')) {
-      breaking.push(commit);
-    } else if (
-      lower.startsWith('feat') ||
-      lower.includes('feature') ||
-      lower.includes('add')
-    ) {
-      features.push(commit);
-    } else if (
-      lower.startsWith('fix') ||
-      lower.includes('bug') ||
-      lower.includes('issue')
-    ) {
-      fixes.push(commit);
-    } else if (
-      lower.startsWith('docs') ||
-      lower.includes('readme') ||
-      lower.includes('documentation')
-    ) {
-      docs.push(commit);
-    } else {
-      chore.push(commit);
-    }
+    categories[categoryOf(commit)].push(commit);
   }
 
-  return { features, fixes, docs, chore, breaking };
+  return categories;
 }
 
 function formatCommitMessage(commit) {
   // Remove type prefix if present (feat:, fix:, etc.)
   return commit
     .replace(
-      /^(feat|fix|docs|chore|refactor|style|test|build|ci|perf|revert)(\(.+\))?:\s*/i,
+      /^(feat|fix|docs|chore|refactor|style|test|build|ci|perf|revert)(\(.+\))?:\s*/iu,
       '',
     )
     .trim();
 }
 
+function formatSection(title, commits) {
+  if (commits.length === 0) {
+    return '';
+  }
+
+  const items = commits
+    .map((commit) => `- ${formatCommitMessage(commit)}\n`)
+    .join('');
+  return `## ${title}\n\n${items}\n`;
+}
+
 function generateReleaseNotes(version, previousTag = null) {
   const commits = getCommitsSinceTag(previousTag);
-  const { features, fixes, docs, chore, breaking } = categorizeCommits(commits);
+  const { breaking, chore, docs, features, fixes } = categorizeCommits(commits);
 
   let notes = `🚀 **Mikey Pro Style Guide v${version}**\n\n`;
 
-  if (breaking.length > 0) {
-    notes += '## ⚠️ Breaking Changes\n\n';
-    for (const commit of breaking) {
-      notes += `- ${formatCommitMessage(commit)}\n`;
-    }
-    notes += '\n';
-  }
-
-  if (features.length > 0) {
-    notes += '## ✨ Features\n\n';
-    for (const commit of features) {
-      notes += `- ${formatCommitMessage(commit)}\n`;
-    }
-    notes += '\n';
-  }
-
-  if (fixes.length > 0) {
-    notes += '## 🐛 Fixes\n\n';
-    for (const commit of fixes) {
-      notes += `- ${formatCommitMessage(commit)}\n`;
-    }
-    notes += '\n';
-  }
-
-  if (docs.length > 0) {
-    notes += '## 📚 Documentation\n\n';
-    for (const commit of docs) {
-      notes += `- ${formatCommitMessage(commit)}\n`;
-    }
-    notes += '\n';
-  }
-
-  if (chore.length > 0 && chore.length <= 10) {
-    notes += '## 🔧 Other Changes\n\n';
-    for (const commit of chore.slice(0, 10)) {
-      notes += `- ${formatCommitMessage(commit)}\n`;
-    }
-    notes += '\n';
+  notes += formatSection('⚠️ Breaking Changes', breaking);
+  notes += formatSection('✨ Features', features);
+  notes += formatSection('🐛 Fixes', fixes);
+  notes += formatSection('📚 Documentation', docs);
+  // A long tail of chores is noise, so it is left out entirely.
+  if (chore.length <= 10) {
+    notes += formatSection('🔧 Other Changes', chore);
   }
 
   notes += '## 📦 Packages Published\n\n';
@@ -152,7 +128,7 @@ async function main() {
 
   // Output for GitHub Actions
   if (process.env.GITHUB_OUTPUT) {
-    const { appendFile } = await import('fs/promises');
+    const { appendFile } = await import('node:fs/promises');
     // Use heredoc format for multiline output
     await appendFile(
       process.env.GITHUB_OUTPUT,

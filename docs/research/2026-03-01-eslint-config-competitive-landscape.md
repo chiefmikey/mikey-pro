@@ -139,7 +139,7 @@ The download numbers are misleading. Airbnb still dominates downloads because of
 
 ### Architecture
 
-```
+```text
 antfu()  →  FlatConfigComposer (extends Promise)
   ├── javascript (base JS rules)
   ├── typescript (auto-detected)

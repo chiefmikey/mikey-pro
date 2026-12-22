@@ -4,37 +4,23 @@
  * This can be used to verify tests work before vitest is installed
  * Run with: node tests/run-manual-tests.js
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { format } from 'prettier';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 
 let passed = 0;
 let failed = 0;
 const failures = [];
 
-function test(name, function_) {
+async function test(name, function_) {
   try {
-    const result = function_();
-    if (result instanceof Promise) {
-      return result
-        .then(() => {
-          console.log(`✅ ${name}`);
-          passed++;
-        })
-        .catch((error) => {
-          console.log(`❌ ${name}: ${error.message}`);
-          failures.push({ error: error.message, name });
-          failed++;
-        });
-    }
+    await function_();
     console.log(`✅ ${name}`);
     passed++;
   } catch (error) {
@@ -44,62 +30,36 @@ function test(name, function_) {
   }
 }
 
-async function runTests() {
-  console.log('Running manual tests...\n');
+// 1. Each published config loads as a flat config array
+async function testConfigLoading(verb, message) {
+  const configs = [
+    ['Core', 'eslint-config'],
+    ['React', 'eslint-config-react'],
+    ['Vue', 'eslint-config-vue'],
+    ['Svelte', 'eslint-config-svelte'],
+    ['Angular', 'eslint-config-angular'],
+  ];
 
-  // Test 1: Configs can be imported
-  await test('Core config can be imported', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Config is not a valid array');
-    }
-  });
+  for (const [label, directory] of configs) {
+    await test(`${label} config ${verb}`, async () => {
+      const config = await import(
+        path.join(rootDir, 'configs', directory, 'index.js')
+      );
+      if (!config.default || !Array.isArray(config.default)) {
+        throw new Error(message);
+      }
+    });
+  }
+}
 
-  await test('React config can be imported', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-react', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Config is not a valid array');
-    }
-  });
-
-  await test('Vue config can be imported', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Config is not a valid array');
-    }
-  });
-
-  await test('Svelte config can be imported', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Config is not a valid array');
-    }
-  });
-
-  await test('Angular config can be imported', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Config is not a valid array');
-    }
-  });
-
-  // Test 2: ESLint can lint files
+// 2. ESLint can lint files
+async function testLinting() {
   await test('ESLint can lint JavaScript files', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.js');
+    const testFile = path.join(testFilesDir, 'test.js');
     const results = await eslint.lintFiles([testFile]);
     if (results.length === 0) {
       throw new Error('No results returned');
@@ -111,11 +71,11 @@ async function runTests() {
   });
 
   await test('ESLint can lint TypeScript files', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.ts');
+    const testFile = path.join(testFilesDir, 'test.ts');
     const results = await eslint.lintFiles([testFile]);
     if (results.length === 0) {
       throw new Error('No results returned');
@@ -125,12 +85,15 @@ async function runTests() {
       throw new Error(`Fatal errors found: ${fatalErrors.length}`);
     }
   });
+}
 
-  // Test 3: Prettier can format files
+// 3. Prettier can format files
+async function testFormatting() {
   await test('Prettier can format JavaScript', async () => {
-    const testFile = join(testFilesDir, 'test.js');
-    const content = readFileSync(testFile, 'utf-8');
-    const prettierConfig = (await import('@mikey-pro/prettier-config')).default;
+    const testFile = path.join(testFilesDir, 'test.js');
+    const content = readFileSync(testFile, 'utf8');
+    const { default: prettierConfig } =
+      await import('@mikey-pro/prettier-config');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'babel',
@@ -141,9 +104,10 @@ async function runTests() {
   });
 
   await test('Prettier can format TypeScript', async () => {
-    const testFile = join(testFilesDir, 'test.ts');
-    const content = readFileSync(testFile, 'utf-8');
-    const prettierConfig = (await import('@mikey-pro/prettier-config')).default;
+    const testFile = path.join(testFilesDir, 'test.ts');
+    const content = readFileSync(testFile, 'utf8');
+    const { default: prettierConfig } =
+      await import('@mikey-pro/prettier-config');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'typescript',
@@ -152,14 +116,16 @@ async function runTests() {
       throw new Error('Formatting failed');
     }
   });
+}
 
-  // Test 4: Real-world usage simulation (install/run test)
+// 4. Real-world usage simulation (install/run test)
+async function testInstalledUsage() {
   console.log('\n=== Install/Run Tests (Real Project Simulation) ===');
 
   await test('Config works when used as installed package (core)', async () => {
     // Simulate importing config as user would: export { default } from '@mikey-pro/eslint-config'
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     if (!config.default || !Array.isArray(config.default)) {
       throw new Error('Config is not a valid array');
@@ -167,9 +133,14 @@ async function runTests() {
 
     // Verify it can be used to lint files
     const eslint = new ESLint({
-      overrideConfigFile: join(rootDir, 'configs', 'eslint-config', 'index.js'),
+      overrideConfigFile: path.join(
+        rootDir,
+        'configs',
+        'eslint-config',
+        'index.js',
+      ),
     });
-    const testFile = join(testFilesDir, 'test.js');
+    const testFile = path.join(testFilesDir, 'test.js');
     const results = await eslint.lintFiles([testFile]);
     if (results.length === 0) {
       throw new Error('No results returned');
@@ -182,7 +153,7 @@ async function runTests() {
 
   await test('Config works when used as installed package (React)', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-react', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-react', 'index.js')
     );
     if (!config.default || !Array.isArray(config.default)) {
       throw new Error('Config is not a valid array');
@@ -190,14 +161,14 @@ async function runTests() {
 
     // Verify it can be used to lint files
     const eslint = new ESLint({
-      overrideConfigFile: join(
+      overrideConfigFile: path.join(
         rootDir,
         'configs',
         'eslint-config-react',
         'index.js',
       ),
     });
-    const testFile = join(testFilesDir, 'test-react.jsx');
+    const testFile = path.join(testFilesDir, 'test-react.jsx');
     const results = await eslint.lintFiles([testFile]);
     if (results.length === 0) {
       throw new Error('No results returned');
@@ -210,11 +181,11 @@ async function runTests() {
 
   await test('Linting and formatting work together in project scenario', async () => {
     // Simulate a real project: lint then format
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.js');
+    const testFile = path.join(testFilesDir, 'test.js');
 
     // Step 1: Lint
     const lintResults = await eslint.lintFiles([testFile]);
@@ -227,8 +198,9 @@ async function runTests() {
     }
 
     // Step 2: Format
-    const content = readFileSync(testFile, 'utf-8');
-    const prettierConfig = (await import('@mikey-pro/prettier-config')).default;
+    const content = readFileSync(testFile, 'utf8');
+    const { default: prettierConfig } =
+      await import('@mikey-pro/prettier-config');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'babel',
@@ -239,6 +211,15 @@ async function runTests() {
 
     // Both should work without errors
   });
+}
+
+async function runTests() {
+  console.log('Running manual tests...\n');
+
+  await testConfigLoading('can be imported', 'Config is not a valid array');
+  await testLinting();
+  await testFormatting();
+  await testInstalledUsage();
 
   console.log(`\n${passed} passed, ${failed} failed`);
 
@@ -254,7 +235,9 @@ async function runTests() {
   }
 }
 
-runTests().catch((error) => {
+try {
+  await runTests();
+} catch (error) {
   console.error('Test runner error:', error);
   process.exit(1);
-});
+}

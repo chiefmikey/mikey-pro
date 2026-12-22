@@ -4,36 +4,22 @@
  * Run with: node tests/validate-all.js
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { format } from 'prettier';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 
 let passed = 0;
 let failed = 0;
 const failures = [];
 
-function test(name, function_) {
+async function test(name, function_) {
   try {
-    const result = function_();
-    if (result instanceof Promise) {
-      return result
-        .then(() => {
-          console.log(`✅ ${name}`);
-          passed++;
-        })
-        .catch((error) => {
-          console.log(`❌ ${name}: ${error.message}`);
-          failures.push({ error: error.message, name });
-          failed++;
-        });
-    }
+    await function_();
     console.log(`✅ ${name}`);
     passed++;
   } catch (error) {
@@ -43,65 +29,40 @@ function test(name, function_) {
   }
 }
 
-async function validateAll() {
-  console.log('Running comprehensive validation...\n');
+// 1. Each published config loads as a flat config array
+async function testConfigLoading(verb, message) {
+  const configs = [
+    ['Core', 'eslint-config'],
+    ['React', 'eslint-config-react'],
+    ['Vue', 'eslint-config-vue'],
+    ['Svelte', 'eslint-config-svelte'],
+    ['Angular', 'eslint-config-angular'],
+  ];
 
-  // 1. Config Loading
-  console.log('=== Configuration Loading ===');
-  await test('Core config loads', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Invalid config format');
-    }
-  });
+  for (const [label, directory] of configs) {
+    await test(`${label} config ${verb}`, async () => {
+      const config = await import(
+        path.join(rootDir, 'configs', directory, 'index.js')
+      );
+      if (!config.default || !Array.isArray(config.default)) {
+        throw new Error(message);
+      }
+    });
+  }
+}
 
-  await test('React config loads', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-react', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Invalid config format');
-    }
-  });
-
-  await test('Vue config loads', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Invalid config format');
-    }
-  });
-
-  await test('Svelte config loads', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Invalid config format');
-    }
-  });
-
-  await test('Angular config loads', async () => {
-    const config = await import(
-      join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
-    );
-    if (!config.default || !Array.isArray(config.default)) {
-      throw new Error('Invalid config format');
-    }
-  });
-
-  // 2. ESLint Functionality
+// 2. ESLint functionality
+async function validateLinting() {
   console.log('\n=== ESLint Functionality ===');
-  const configPath = join(rootDir, 'eslint.config.js');
+  const configPath = path.join(rootDir, 'eslint.config.js');
 
   await test('ESLint lints JavaScript', async () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const results = await eslint.lintFiles([join(testFilesDir, 'test.js')]);
+    const results = await eslint.lintFiles([
+      path.join(testFilesDir, 'test.js'),
+    ]);
     if (results.length === 0) {
       throw new Error('No results returned');
     }
@@ -115,7 +76,9 @@ async function validateAll() {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const results = await eslint.lintFiles([join(testFilesDir, 'test.ts')]);
+    const results = await eslint.lintFiles([
+      path.join(testFilesDir, 'test.ts'),
+    ]);
     if (results.length === 0) {
       throw new Error('No results returned');
     }
@@ -124,13 +87,16 @@ async function validateAll() {
       throw new Error(`Fatal errors: ${fatalErrors.length}`);
     }
   });
+}
 
-  // 3. Prettier Functionality
+// 3. Prettier functionality
+async function validateFormatting() {
   console.log('\n=== Prettier Functionality ===');
-  const prettierConfig = (await import('@mikey-pro/prettier-config')).default;
+  const { default: prettierConfig } =
+    await import('@mikey-pro/prettier-config');
 
   await test('Prettier formats JavaScript', async () => {
-    const content = readFileSync(join(testFilesDir, 'test.js'), 'utf-8');
+    const content = readFileSync(path.join(testFilesDir, 'test.js'), 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'babel',
@@ -141,7 +107,7 @@ async function validateAll() {
   });
 
   await test('Prettier formats TypeScript', async () => {
-    const content = readFileSync(join(testFilesDir, 'test.ts'), 'utf-8');
+    const content = readFileSync(path.join(testFilesDir, 'test.ts'), 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'typescript',
@@ -150,8 +116,10 @@ async function validateAll() {
       throw new Error('Formatting failed');
     }
   });
+}
 
-  // 4. Test Files Exist
+// 4 and 5. Test files and test suite files exist
+async function validateFilesExist() {
   console.log('\n=== Test Files ===');
   const requiredTestFiles = [
     'test.js',
@@ -170,8 +138,8 @@ async function validateAll() {
   ];
 
   for (const file of requiredTestFiles) {
-    test(`Test file exists: ${file}`, () => {
-      if (!existsSync(join(testFilesDir, file))) {
+    await test(`Test file exists: ${file}`, () => {
+      if (!existsSync(path.join(testFilesDir, file))) {
         throw new Error(`Missing: ${file}`);
       }
     });
@@ -189,12 +157,22 @@ async function validateAll() {
   ];
 
   for (const file of requiredTestSuites) {
-    test(`Test suite exists: ${file}`, () => {
-      if (!existsSync(join(__dirname, file))) {
+    await test(`Test suite exists: ${file}`, () => {
+      if (!existsSync(path.join(__dirname, file))) {
         throw new Error(`Missing: ${file}`);
       }
     });
   }
+}
+
+async function validateAll() {
+  console.log('Running comprehensive validation...\n');
+
+  console.log('=== Configuration Loading ===');
+  await testConfigLoading('loads', 'Invalid config format');
+  await validateLinting();
+  await validateFormatting();
+  await validateFilesExist();
 
   // Summary
   console.log(`\n${passed} passed, ${failed} failed`);
@@ -212,7 +190,9 @@ async function validateAll() {
   }
 }
 
-validateAll().catch((error) => {
+try {
+  await validateAll();
+} catch (error) {
   console.error('Validation error:', error);
   process.exit(1);
-});
+}

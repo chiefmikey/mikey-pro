@@ -43,12 +43,12 @@ import {
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
-const rootDir = join(import.meta.dirname, '..');
-const baseConfigDir = join(rootDir, 'configs', 'eslint-config');
-const reactConfigDir = join(rootDir, 'configs', 'eslint-config-react');
-const mikeyProConfigDir = join(rootDir, 'configs');
+const rootDir = path.join(import.meta.dirname, '..');
+const baseConfigDir = path.join(rootDir, 'configs', 'eslint-config');
+const reactConfigDir = path.join(rootDir, 'configs', 'eslint-config-react');
+const mikeyProConfigDir = path.join(rootDir, 'configs');
 
 // Use a longer timeout for beforeAll hooks since npm install is slow.
 // Passed as the second argument to beforeAll().
@@ -72,14 +72,17 @@ function packPackage(pkgDir) {
   }
 
   tarballs.sort();
-  return join(pkgDir, tarballs.at(-1));
+  return path.join(pkgDir, tarballs.at(-1));
 }
 
 /**
  * Create an isolated consumer project directory under the OS temp dir.
  */
 function createConsumerDir(suffix) {
-  const dir = join(scratchBase(), `mikey-pro-consumer-${suffix}-${Date.now()}`);
+  const dir = path.join(
+    scratchBase(),
+    `mikey-pro-consumer-${suffix}-${Date.now()}`,
+  );
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -92,7 +95,10 @@ function createConsumerDir(suffix) {
  */
 function scratchBase() {
   const ram = process.env.CONFIGS_TEST_RAM_DISK || '/Volumes/HeyRam';
-  if (process.env.MIKEY_PRO_TEST_SCRATCH === 'off' || !existsSync(join(ram, '.hey-ram-scratch'))) {
+  if (
+    process.env.MIKEY_PRO_TEST_SCRATCH === 'off' ||
+    !existsSync(path.join(ram, '.hey-ram-scratch'))
+  ) {
     return tmpdir();
   }
   try {
@@ -100,7 +106,7 @@ function scratchBase() {
     if (fs.bavail * fs.bsize < 2 * 1024 ** 3) {
       return tmpdir();
     }
-    const base = join(ram, 'mikey-pro-consumer-sim');
+    const base = path.join(ram, 'mikey-pro-consumer-sim');
     mkdirSync(base, { recursive: true });
     return base;
   } catch {
@@ -124,6 +130,7 @@ function npmInstall(consumerDir, ...specs) {
     const stdout = error.stdout?.toString() ?? '';
     throw new Error(
       `npm install failed in ${consumerDir}:\nstderr: ${stderr}\nstdout: ${stdout}`,
+      { cause: error },
     );
   }
 }
@@ -136,7 +143,7 @@ function npmInstall(consumerDir, ...specs) {
  * Returns the stdout of the script.  Throws if the script exits with non-zero.
  */
 function runNodeScript(consumerDir, script, { timeout = 30_000 } = {}) {
-  const scriptPath = join(consumerDir, '_verify.mjs');
+  const scriptPath = path.join(consumerDir, '_verify.mjs');
   writeFileSync(scriptPath, script);
 
   try {
@@ -153,6 +160,7 @@ function runNodeScript(consumerDir, script, { timeout = 30_000 } = {}) {
       error.code === 'ETIMEDOUT' ? 'TIMEOUT' : `exit ${error.status}`;
     throw new Error(
       `Node script failed (${code}):\n--- script ---\n${script}\n--- stderr ---\n${stderr}\n--- stdout ---\n${stdout}`,
+      { cause: error },
     );
   } finally {
     try {
@@ -164,39 +172,24 @@ function runNodeScript(consumerDir, script, { timeout = 30_000 } = {}) {
 }
 
 /**
- * Run ESLint from the consumer's node_modules as a subprocess and return the
- * parsed JSON results array.
- *
- * ESLint exits with code 1 when lint violations exist (normal); code >= 2 means
- * a fatal error (config load failure, parse error, etc.).
+ * Find the eslint binary in the consumer. It may be hoisted to top-level or
+ * nested inside @mikey-pro/eslint-config's own node_modules.
  */
-function runESLintInConsumer(consumerDir, filePath, { timeout = 60_000 } = {}) {
-  const filePaths = [filePath].flat();
-
-  // Find eslint binary — it may be hoisted to top-level or nested inside
-  // @mikey-pro/eslint-config's own node_modules.
+function findESLintBin(consumerDir) {
   const candidates = [
-    join(consumerDir, 'node_modules', 'eslint', 'bin', 'eslint.js'),
-    join(
+    [],
+    ['@mikey-pro', 'eslint-config', 'node_modules'],
+    ['mikey-pro', 'node_modules'],
+  ].map((nesting) =>
+    path.join(
       consumerDir,
       'node_modules',
-      '@mikey-pro',
-      'eslint-config',
-      'node_modules',
+      ...nesting,
       'eslint',
       'bin',
       'eslint.js',
     ),
-    join(
-      consumerDir,
-      'node_modules',
-      'mikey-pro',
-      'node_modules',
-      'eslint',
-      'bin',
-      'eslint.js',
-    ),
-  ];
+  );
 
   const eslintBin = candidates.find((p) => existsSync(p));
 
@@ -206,7 +199,50 @@ function runESLintInConsumer(consumerDir, filePath, { timeout = 60_000 } = {}) {
     );
   }
 
-  let stdout = '';
+  return eslintBin;
+}
+
+/**
+ * Turn a failed ESLint subprocess into its JSON stdout when the failure only
+ * means lint violations were found, and throw for everything else.
+ */
+function violationOutput(error, filePaths, timeout) {
+  const exitCode = error.status ?? 0;
+  const stdout = error.stdout?.toString() ?? '';
+
+  if (error.code === 'ETIMEDOUT') {
+    throw new Error(
+      `ESLint timed out after ${timeout}ms while linting ${filePaths.join(' ')}.\n` +
+        `This usually means a plugin is blocking (e.g. 'prettier' not installed, ` +
+        `synckit worker hanging, or a network call in a plugin).`,
+      { cause: error },
+    );
+  }
+
+  if (exitCode > 1) {
+    const stderr = error.stderr?.toString() ?? '';
+    throw new Error(
+      `ESLint exited with fatal code ${exitCode}.\nstdout: ${stdout}\nstderr: ${stderr}`,
+      { cause: error },
+    );
+  }
+
+  // exit code 1 = lint violations found (normal) — stdout has JSON
+  return stdout;
+}
+
+/**
+ * Run ESLint from the consumer's node_modules as a subprocess and return the
+ * parsed JSON results array.
+ *
+ * ESLint exits with code 1 when lint violations exist (normal); code >= 2 means
+ * a fatal error (config load failure, parse error, etc.).
+ */
+function runESLintInConsumer(consumerDir, filePath, { timeout = 60_000 } = {}) {
+  const filePaths = [filePath].flat();
+  const eslintBin = findESLintBin(consumerDir);
+
+  let stdout;
   try {
     stdout = execFileSync(
       process.execPath,
@@ -218,34 +254,15 @@ function runESLintInConsumer(consumerDir, filePath, { timeout = 60_000 } = {}) {
       },
     ).toString();
   } catch (error) {
-    const exitCode = error.status ?? 0;
-    const errStdout = error.stdout?.toString() ?? '';
-    const errStderr = error.stderr?.toString() ?? '';
-
-    if (error.code === 'ETIMEDOUT') {
-      throw new Error(
-        `ESLint timed out after ${timeout}ms while linting ${filePaths.join(' ')}.\n` +
-          `This usually means a plugin is blocking (e.g. 'prettier' not installed, ` +
-          `synckit worker hanging, or a network call in a plugin).`,
-      );
-    }
-
-    if (exitCode > 1) {
-      throw new Error(
-        `ESLint exited with fatal code ${exitCode}.\nstdout: ${errStdout}\nstderr: ${errStderr}`,
-      );
-    }
-
-    // exit code 1 = lint violations found (normal) — stdout has JSON
-    stdout = errStdout || errStdout;
-    // execFileSync throws on non-zero but puts stdout in error.stdout
-    stdout = error.stdout?.toString() ?? '';
+    stdout = violationOutput(error, filePaths, timeout);
   }
 
   try {
     return JSON.parse(stdout);
-  } catch {
-    throw new Error(`ESLint output was not valid JSON:\n${stdout}`);
+  } catch (error) {
+    throw new Error(`ESLint output was not valid JSON:\n${stdout}`, {
+      cause: error,
+    });
   }
 }
 
@@ -283,7 +300,7 @@ const PROBE_FILE_CONTENT = [
  * Must run AFTER the real `npm install` (which would otherwise download them).
  */
 function installProbeDevDependencies(consumerDir) {
-  const packageJsonPath = join(consumerDir, 'package.json');
+  const packageJsonPath = path.join(consumerDir, 'package.json');
   const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
   packageJson.devDependencies = Object.fromEntries(
     PROBE_DEV_DEPENDENCIES.map((name) => [name, '*']),
@@ -291,20 +308,20 @@ function installProbeDevDependencies(consumerDir) {
   writeFileSync(packageJsonPath, JSON.stringify(packageJson, null, 2));
 
   for (const name of PROBE_DEV_DEPENDENCIES) {
-    const packageDir = join(consumerDir, 'node_modules', name);
+    const packageDir = path.join(consumerDir, 'node_modules', name);
     mkdirSync(packageDir, { recursive: true });
     writeFileSync(
-      join(packageDir, 'package.json'),
+      path.join(packageDir, 'package.json'),
       JSON.stringify({ main: 'index.js', name, version: '1.0.0' }),
     );
-    writeFileSync(join(packageDir, 'index.js'), 'module.exports = {};\n');
+    writeFileSync(path.join(packageDir, 'index.js'), 'module.exports = {};\n');
   }
 }
 
 function writeProbeFiles(consumerDir, relativePaths) {
   for (const relativePath of relativePaths) {
-    const filePath = join(consumerDir, relativePath);
-    mkdirSync(dirname(filePath), { recursive: true });
+    const filePath = path.join(consumerDir, relativePath);
+    mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(filePath, PROBE_FILE_CONTENT);
   }
 }
@@ -393,7 +410,7 @@ describe(
 
       // 3. Write consumer project files
       writeFileSync(
-        join(consumerDir, 'package.json'),
+        path.join(consumerDir, 'package.json'),
         JSON.stringify(
           { name: 'test-consumer', private: true, type: 'module' },
           null,
@@ -403,13 +420,13 @@ describe(
 
       // eslint.config.js — exactly how a real consumer would write it
       writeFileSync(
-        join(consumerDir, 'eslint.config.js'),
+        path.join(consumerDir, 'eslint.config.js'),
         `export { default } from '@mikey-pro/eslint-config';\n`,
       );
 
       // Minimal tsconfig so TypeScript-aware rules can find project config
       writeFileSync(
-        join(consumerDir, 'tsconfig.json'),
+        path.join(consumerDir, 'tsconfig.json'),
         JSON.stringify(
           {
             compilerOptions: {
@@ -430,13 +447,13 @@ describe(
 
       // JS test file — uses `var` so the no-var rule should fire
       writeFileSync(
-        join(consumerDir, 'test.js'),
+        path.join(consumerDir, 'test.js'),
         ['var x = 1;', 'export default x;', ''].join('\n'),
       );
 
       // TS test file — clean enough to parse
       writeFileSync(
-        join(consumerDir, 'test.ts'),
+        path.join(consumerDir, 'test.ts'),
         [
           'interface Config {',
           '  value: number;',
@@ -484,7 +501,7 @@ describe(
 
     it('installs without errors and the package.json is present', () => {
       const req = createRequire(import.meta.url);
-      const installedPkgJson = join(
+      const installedPkgJson = path.join(
         consumerDir,
         'node_modules',
         '@mikey-pro',
@@ -572,7 +589,7 @@ describe(
       consumerDir = createConsumerDir('mikey-pro');
 
       writeFileSync(
-        join(consumerDir, 'package.json'),
+        path.join(consumerDir, 'package.json'),
         JSON.stringify(
           { name: 'test-consumer-mikey-pro', private: true, type: 'module' },
           null,
@@ -581,12 +598,12 @@ describe(
       );
 
       writeFileSync(
-        join(consumerDir, 'eslint.config.js'),
+        path.join(consumerDir, 'eslint.config.js'),
         `export { default } from 'mikey-pro';\n`,
       );
 
       writeFileSync(
-        join(consumerDir, 'tsconfig.json'),
+        path.join(consumerDir, 'tsconfig.json'),
         JSON.stringify(
           {
             compilerOptions: {
@@ -606,7 +623,7 @@ describe(
       );
 
       writeFileSync(
-        join(consumerDir, 'test.js'),
+        path.join(consumerDir, 'test.js'),
         ['var x = 1;', 'export default x;', ''].join('\n'),
       );
 
@@ -647,7 +664,7 @@ describe(
 
     it('installs without errors and the package.json is present', () => {
       const req = createRequire(import.meta.url);
-      const installedPkgJson = join(
+      const installedPkgJson = path.join(
         consumerDir,
         'node_modules',
         'mikey-pro',
@@ -789,7 +806,7 @@ describe(
 
       // 3. Write consumer project files
       writeFileSync(
-        join(consumerDir, 'package.json'),
+        path.join(consumerDir, 'package.json'),
         JSON.stringify(
           { name: 'test-consumer-react', private: true, type: 'module' },
           null,
@@ -798,13 +815,13 @@ describe(
       );
 
       writeFileSync(
-        join(consumerDir, 'eslint.config.js'),
+        path.join(consumerDir, 'eslint.config.js'),
         `export { default } from '@mikey-pro/eslint-config-react';\n`,
       );
 
       // JSX test file with a simple arrow-function component
       writeFileSync(
-        join(consumerDir, 'App.jsx'),
+        path.join(consumerDir, 'App.jsx'),
         [
           "import React from 'react';",
           '',
@@ -838,13 +855,11 @@ describe(
           rmSync(consumerDir, { force: true, recursive: true });
         }
       } finally {
-        for (const p of [mikeyProTgzPath, reactTgzPath]) {
-          if (p) {
-            try {
-              unlinkSync(p);
-            } catch {
-              // Best-effort
-            }
+        for (const p of [mikeyProTgzPath, reactTgzPath].filter(Boolean)) {
+          try {
+            unlinkSync(p);
+          } catch {
+            // Best-effort
           }
         }
       }
@@ -852,7 +867,7 @@ describe(
 
     it('installs without errors and the package.json is present', () => {
       const req = createRequire(import.meta.url);
-      const installedPkgJson = join(
+      const installedPkgJson = path.join(
         consumerDir,
         'node_modules',
         '@mikey-pro',

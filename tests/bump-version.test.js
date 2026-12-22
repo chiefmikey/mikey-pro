@@ -24,13 +24,13 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { setLockfileVersion } from '../scripts/lockfile-version.js';
 
-const rootDir = join(import.meta.dirname, '..');
+const rootDir = path.join(import.meta.dirname, '..');
 
 // Files bump-version.js reads/writes, mirrored into the temp tree.
 const BUMPED_FILES = [
@@ -52,7 +52,7 @@ const SCRIPT_FILES = ['scripts/bump-version.js', 'scripts/lockfile-version.js'];
 // version matches the OLD version, and a third-party dep that also does.
 const makeLockfile = (
   version,
-  { indent = 2, eol = '\n', trailing = true } = {},
+  { eol = '\n', indent = 2, trailing = true } = {},
 ) => {
   const lock = {
     name: 'mikey-pro',
@@ -84,7 +84,7 @@ const changedLines = (before, after) => {
   const b = after.split('\n');
   expect(b).toHaveLength(a.length);
   return a.flatMap((line, index) =>
-    line === b[index] ? [] : [{ line: index + 1, from: line, to: b[index] }],
+    line === b[index] ? [] : [{ from: line, line: index + 1, to: b[index] }],
   );
 };
 
@@ -95,20 +95,23 @@ describe('setLockfileVersion', () => {
 
     expect(changedLines(before, after)).toStrictEqual([
       {
-        line: 3,
         from: '  "version": "10.3.9",',
+        line: 3,
         to: '  "version": "10.3.10",',
       },
       {
-        line: 9,
         from: '      "version": "10.3.9",',
+        line: 9,
         to: '      "version": "10.3.10",',
       },
     ]);
   });
 
   it('leaves the real repo lockfile byte-identical except the two root lines', () => {
-    const before = readFileSync(join(rootDir, 'package-lock.json'), 'utf8');
+    const before = readFileSync(
+      path.join(rootDir, 'package-lock.json'),
+      'utf8',
+    );
     const after = setLockfileVersion(before, '99.0.0');
     const diff = changedLines(before, after);
 
@@ -165,14 +168,16 @@ describe('scripts/bump-version.js against a temp copy of the repo', () => {
   let temporaryRoot;
 
   const setUp = ({ withLockfile }) => {
-    temporaryRoot = mkdtempSync(join(tmpdir(), 'bump-version-test-'));
+    temporaryRoot = mkdtempSync(path.join(tmpdir(), 'bump-version-test-'));
     for (const file of [...BUMPED_FILES, ...SCRIPT_FILES]) {
-      mkdirSync(dirname(join(temporaryRoot, file)), { recursive: true });
-      copyFileSync(join(rootDir, file), join(temporaryRoot, file));
+      mkdirSync(path.dirname(path.join(temporaryRoot, file)), {
+        recursive: true,
+      });
+      copyFileSync(path.join(rootDir, file), path.join(temporaryRoot, file));
     }
     if (withLockfile) {
       writeFileSync(
-        join(temporaryRoot, 'package-lock.json'),
+        path.join(temporaryRoot, 'package-lock.json'),
         makeLockfile('10.3.9'),
         'utf8',
       );
@@ -182,7 +187,7 @@ describe('scripts/bump-version.js against a temp copy of the repo', () => {
   const run = (version) =>
     execFileSync(
       'node',
-      [join(temporaryRoot, 'scripts/bump-version.js'), version],
+      [path.join(temporaryRoot, 'scripts/bump-version.js'), version],
       {
         cwd: temporaryRoot,
         encoding: 'utf8',
@@ -197,12 +202,12 @@ describe('scripts/bump-version.js against a temp copy of the repo', () => {
   it('bumps the lockfile root version alongside the package.json files', () => {
     setUp({ withLockfile: true });
     const before = readFileSync(
-      join(temporaryRoot, 'package-lock.json'),
+      path.join(temporaryRoot, 'package-lock.json'),
       'utf8',
     );
     const output = run('10.3.10');
     const after = readFileSync(
-      join(temporaryRoot, 'package-lock.json'),
+      path.join(temporaryRoot, 'package-lock.json'),
       'utf8',
     );
 
@@ -211,7 +216,7 @@ describe('scripts/bump-version.js against a temp copy of the repo', () => {
       3, 9,
     ]);
     expect(
-      JSON.parse(readFileSync(join(temporaryRoot, 'package.json'), 'utf8'))
+      JSON.parse(readFileSync(path.join(temporaryRoot, 'package.json'), 'utf8'))
         .version,
     ).toBe('10.3.10');
     expect(JSON.parse(after).version).toBe('10.3.10');
@@ -225,7 +230,7 @@ describe('scripts/bump-version.js against a temp copy of the repo', () => {
     expect(output).toContain('Skipped package-lock.json (not found)');
     expect(output).toContain('Successfully bumped version to 10.3.10');
     expect(() =>
-      readFileSync(join(temporaryRoot, 'package-lock.json')),
-    ).toThrow(/ENOENT/);
+      readFileSync(path.join(temporaryRoot, 'package-lock.json')),
+    ).toThrow(/ENOENT/u);
   });
 });

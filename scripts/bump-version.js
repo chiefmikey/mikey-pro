@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 
-import { readFileSync, writeFileSync } from 'fs';
-import { join, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { execSync } from 'child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { setLockfileVersion } from './lockfile-version.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const rootDir = join(__dirname, '..');
+const rootDir = path.join(import.meta.dirname, '..');
 
 // Package.json files to update
 const packageFiles = [
@@ -37,33 +34,37 @@ function bumpVersion(version, type) {
   const { major, minor, patch } = parseVersion(version);
 
   switch (type) {
-    case 'major':
+    case 'major': {
       return `${major + 1}.0.0`;
-    case 'minor':
+    }
+    case 'minor': {
       return `${major}.${minor + 1}.0`;
-    case 'patch':
+    }
+    case 'patch': {
       return `${major}.${minor}.${patch + 1}`;
-    default:
+    }
+    default: {
       // Assume it's a specific version string
-      if (/^\d+\.\d+\.\d+$/.test(type)) {
+      if (/^\d+\.\d+\.\d+$/u.test(type)) {
         return type;
       }
       throw new Error(`Invalid version type: ${type}`);
+    }
   }
 }
 
 function updatePyprojectVersion(filePath, newVersion) {
-  const fullPath = join(rootDir, filePath);
+  const fullPath = path.join(rootDir, filePath);
   const content = readFileSync(fullPath, 'utf8');
   const updated = content.replace(
-    /^version\s*=\s*"[^"]*"/m,
+    /^version\s*=\s*"[^"]*"/mu,
     `version = "${newVersion}"`,
   );
   writeFileSync(fullPath, updated, 'utf8');
 }
 
 function updatePackageVersion(filePath, newVersion) {
-  const fullPath = join(rootDir, filePath);
+  const fullPath = path.join(rootDir, filePath);
   const content = readFileSync(fullPath, 'utf8');
   const packageJson = JSON.parse(content);
 
@@ -82,7 +83,7 @@ function updatePackageVersion(filePath, newVersion) {
 }
 
 function updateLockfileVersion(filePath, newVersion) {
-  const fullPath = join(rootDir, filePath);
+  const fullPath = path.join(rootDir, filePath);
 
   let content;
   try {
@@ -107,7 +108,7 @@ async function main() {
   }
 
   // Get current version from main package.json
-  const mainPackagePath = join(rootDir, 'configs/package.json');
+  const mainPackagePath = path.join(rootDir, 'configs/package.json');
   const mainPackage = JSON.parse(readFileSync(mainPackagePath, 'utf8'));
   const currentVersion = mainPackage.version;
 
@@ -117,11 +118,9 @@ async function main() {
   console.log(`Bumping version from ${currentVersion} to ${newVersion}`);
 
   // Update all package.json files
-  const updatedFiles = [];
   for (const file of packageFiles) {
     try {
       const oldVersion = updatePackageVersion(file, newVersion);
-      updatedFiles.push({ file, oldVersion, newVersion });
       console.log(`✓ Updated ${file}: ${oldVersion} → ${newVersion}`);
     } catch (error) {
       console.error(`✗ Failed to update ${file}:`, error.message);
@@ -154,11 +153,11 @@ async function main() {
   }
 
   console.log(`\n✅ Successfully bumped version to ${newVersion}`);
-  console.log(`\nUpdated ${updatedFiles.length} package.json files`);
+  console.log(`\nUpdated ${packageFiles.length} package.json files`);
 
   // Output new version for use in GitHub Actions
   if (process.env.GITHUB_OUTPUT) {
-    const { appendFile } = await import('fs/promises');
+    const { appendFile } = await import('node:fs/promises');
     await appendFile(process.env.GITHUB_OUTPUT, `version=${newVersion}\n`);
   }
 }

@@ -1,13 +1,13 @@
 // Modern Svelte ESLint configuration for Mikey Pro
+import svelte from 'eslint-plugin-svelte';
 import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
-import svelte from 'eslint-plugin-svelte';
 import svelteParser from 'svelte-eslint-parser';
 
 // Extract rules from the flat config array (recommended is an array, not a legacy object)
-const svelteRecommendedRules = svelte.configs['flat/recommended'].reduce(
-  (rules, item) => ({ ...rules, ...(item.rules || {}) }),
+const svelteRecommendedRules = Object.assign(
   {},
+  ...svelte.configs['flat/recommended'].map((item) => item.rules),
 );
 
 // Svelte-specific configuration

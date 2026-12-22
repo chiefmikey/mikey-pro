@@ -1,13 +1,18 @@
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const rootDir = join(import.meta.dirname, '..');
-const coreConfigFile = join(rootDir, 'configs', 'eslint-config', 'index.js');
-const reactConfigFile = join(
+const rootDir = path.join(import.meta.dirname, '..');
+const coreConfigFile = path.join(
+  rootDir,
+  'configs',
+  'eslint-config',
+  'index.js',
+);
+const reactConfigFile = path.join(
   rootDir,
   'configs',
   'eslint-config-react',
@@ -26,6 +31,19 @@ async function autofixText(code, filePath, configFile) {
   const results = await eslint.lintText(code, { filePath });
 
   return results[0];
+}
+
+/**
+ * Write a temporary .ts file under the project root so that:
+ *   1. tsconfig.json's `include: ["**\/*.ts"]` picks it up, and
+ *   2. typescript-eslint's `project: true` can resolve it.
+ * Returns the absolute file path; caller is responsible for cleanup.
+ */
+function writeTempTsFile(code) {
+  const filename = `autofix-tmp-${randomBytes(6).toString('hex')}.ts`;
+  const filePath = path.join(rootDir, filename);
+  writeFileSync(filePath, code, 'utf8');
+  return filePath;
 }
 
 describe('ESLint Auto-Fix — unicorn plugin', () => {
@@ -199,19 +217,6 @@ describe('ESLint Auto-Fix — import-x plugin', () => {
 });
 
 describe('ESLint Auto-Fix — @typescript-eslint plugin', () => {
-  /**
-   * Write a temporary .ts file under the project root so that:
-   *   1. tsconfig.json's `include: ["**\/*.ts"]` picks it up, and
-   *   2. typescript-eslint's `project: true` can resolve it.
-   * Returns the absolute file path; caller is responsible for cleanup.
-   */
-  function writeTempTsFile(code) {
-    const filename = `autofix-tmp-${randomBytes(6).toString('hex')}.ts`;
-    const filePath = join(rootDir, filename);
-    writeFileSync(filePath, code, 'utf8');
-    return filePath;
-  }
-
   it('should auto-fix @typescript-eslint/prefer-as-const in .ts files without crashing', async () => {
     // prefer-as-const: `const x = 'hello' as 'hello'` → `const x = 'hello' as const`
     // This is a fixable, non-type-aware rule — but we still use a real on-disk

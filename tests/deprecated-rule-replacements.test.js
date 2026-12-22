@@ -21,7 +21,7 @@
  * packages (@stylistic) that this config does not install.
  */
 
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -30,8 +30,8 @@ const isOff = (value) =>
   (Array.isArray(value) ? value[0] : value) === 'off' ||
   (Array.isArray(value) ? value[0] : value) === 0;
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
 // Replacement names from either metadata shape: legacy `meta.replacedBy`
 // (array of rule names) or `meta.deprecated.replacedBy[].rule.name`.
@@ -53,6 +53,13 @@ const replacementNames = (rule, namespace) => {
     );
 };
 
+const replacementState = ({ replacementOff, replacementSet }) => {
+  if (!replacementSet) {
+    return 'unset';
+  }
+  return replacementOff ? 'off' : 'on';
+};
+
 describe('deprecated rule replacements', () => {
   let configs;
   let plugins;
@@ -65,29 +72,30 @@ describe('deprecated rule replacements', () => {
     }
   });
 
-  const findPairs = () => {
+  const pairsFor = (config, index) => {
     const pairs = [];
-    for (const [index, config] of configs.entries()) {
-      for (const ruleName of Object.keys(config.rules ?? {})) {
-        const slash = ruleName.lastIndexOf('/');
-        const namespace = ruleName.slice(0, slash);
-        const rule = plugins[namespace]?.rules?.[ruleName.slice(slash + 1)];
-        if (slash !== -1 && rule?.meta?.deprecated) {
-          for (const replacement of replacementNames(rule, namespace)) {
-            pairs.push({
-              deprecated: ruleName,
-              deprecatedOff: isOff(config.rules[ruleName]),
-              index,
-              replacement,
-              replacementOff: isOff(config.rules[replacement]),
-              replacementSet: config.rules[replacement] !== undefined,
-            });
-          }
+    for (const ruleName of Object.keys(config.rules ?? {})) {
+      const slash = ruleName.lastIndexOf('/');
+      const namespace = ruleName.slice(0, slash);
+      const rule = plugins[namespace]?.rules?.[ruleName.slice(slash + 1)];
+      if (slash !== -1 && rule?.meta?.deprecated) {
+        for (const replacement of replacementNames(rule, namespace)) {
+          pairs.push({
+            deprecated: ruleName,
+            deprecatedOff: isOff(config.rules[ruleName]),
+            index,
+            replacement,
+            replacementOff: isOff(config.rules[replacement]),
+            replacementSet: config.rules[replacement] !== undefined,
+          });
         }
       }
     }
     return pairs;
   };
+
+  const findPairs = () =>
+    configs.flatMap((config, index) => pairsFor(config, index));
 
   it('finds the html-eslint rename pair (the guard is not vacuous)', () => {
     const pairs = findPairs();
@@ -109,7 +117,7 @@ describe('deprecated rule replacements', () => {
       )
       .map(
         (pair) =>
-          `config[${pair.index}]: ${pair.deprecated} is deprecated and ${pair.deprecatedOff ? 'off' : 'on'}, but its replacement ${pair.replacement} is ${pair.replacementSet ? (pair.replacementOff ? 'off' : 'on') : 'unset'}`,
+          `config[${pair.index}]: ${pair.deprecated} is deprecated and ${pair.deprecatedOff ? 'off' : 'on'}, but its replacement ${pair.replacement} is ${replacementState(pair)}`,
       );
 
     expect(disagreements).toStrictEqual([]);
@@ -139,7 +147,7 @@ describe('prettier-formatted HTML through the shipped config', () => {
       overrideConfigFile: configPath,
     });
     const [result] = await eslint.lintText(html, {
-      filePath: join(rootDir, 'prettier-void-tag.html'),
+      filePath: path.join(rootDir, 'prettier-void-tag.html'),
     });
     messages = result.messages;
   }, 120_000);
