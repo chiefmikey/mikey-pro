@@ -35,6 +35,7 @@ import {
   testingLibraryRules,
   testingLibrarySettings,
 } from './testRules.js';
+import { typescriptProject } from './typescriptProject.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
 const jsoncParser = {
@@ -71,7 +72,7 @@ export const ts = {
     parserOptions: {
       ecmaFeatures: { jsx: true },
       extraFileExtensions: ['.vue', '.svelte'],
-      project: true,
+      project: typescriptProject,
       tsconfigRootDir: process.cwd(),
     },
     sourceType: 'module',
@@ -356,7 +357,8 @@ export const toml = {
 // Markdown files — uses @eslint/markdown language plugin
 export const md = {
   files: ['**/*.md'],
-  language: 'markdown/commonmark',
+  // GitHub's Markdown: CommonMark reads a `- [ ]` checkbox as a broken link label
+  language: 'markdown/gfm',
   rules: {
     'markdown/fenced-code-language': 'error',
     'markdown/heading-increment': 'error',
@@ -364,7 +366,13 @@ export const md = {
     'markdown/no-empty-links': 'error',
     'markdown/no-html': 'off',
     'markdown/no-invalid-label-refs': 'error',
-    'markdown/no-missing-label-refs': 'error',
+    // GitHub alerts (`> [!NOTE]`) look like link labels too
+    'markdown/no-missing-label-refs': [
+      'error',
+      {
+        allowLabels: ['!CAUTION', '!IMPORTANT', '!NOTE', '!TIP', '!WARNING'],
+      },
+    ],
   },
 };
 
@@ -494,6 +502,8 @@ const makeJestJs = (settings, scope = '') => {
       ...framework.relaxed,
       'jest/valid-expect-with-promise': 'off',
       ...testingLibraryRules,
+      // Tests read fixtures and temp folders from paths they build themselves
+      'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-array-callback-reference': 'off',
       'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
     },
@@ -525,7 +535,7 @@ const makeJestTs = (settings, scope = '') => {
       parserOptions: {
         ecmaFeatures: { jsx: true },
         extraFileExtensions: ['.vue', '.svelte'],
-        project: true,
+        project: typescriptProject,
         tsconfigRootDir: process.cwd(),
       },
     },
@@ -539,6 +549,8 @@ const makeJestTs = (settings, scope = '') => {
       'jest/valid-expect': framework.validExpect,
       ...framework.relaxed,
       ...testingLibraryRules,
+      // Tests read fixtures and temp folders from paths they build themselves
+      'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-array-callback-reference': 'off',
       'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
     },

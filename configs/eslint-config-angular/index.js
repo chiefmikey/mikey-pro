@@ -5,6 +5,7 @@ import angularTemplateParser from '@angular-eslint/template-parser';
 import tsParser from '@typescript-eslint/parser';
 import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
+import { typescriptProject } from 'mikey-pro/eslint/typescriptProject.js';
 
 // Angular-specific configuration
 const angularConfig = {
@@ -13,7 +14,9 @@ const angularConfig = {
     parser: tsParser,
     parserOptions: {
       ecmaVersion: 'latest',
-      project: './tsconfig.json',
+      // A solution-style root (new Angular CLI projects) includes no files
+      project:
+        typescriptProject === true ? './tsconfig.json' : typescriptProject,
       sourceType: 'module',
     },
   },
