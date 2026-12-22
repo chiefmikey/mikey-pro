@@ -65,7 +65,7 @@ export const findRepos = async (root, depth = 3) => {
 
 // `origin` first. A repo whose origin is gone is read from another remote, not
 // from whatever old copy is left locally.
-const fetchRemote = async (repo) => {
+export const fetchRemote = async (repo) => {
   const names = (await git(repo, 'remote')).split('\n').filter(Boolean);
   names.sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
   for (const remote of names) {
@@ -79,7 +79,7 @@ const fetchRemote = async (repo) => {
   return { remote: 'origin', stale: names.length > 0 };
 };
 
-const defaultReference = async (repo, remote) => {
+export const defaultReference = async (repo, remote) => {
   for (const branch of ['HEAD', 'main', 'master']) {
     const reference = `${remote}/${branch}`;
     try {
@@ -237,6 +237,17 @@ const auditLockfile = async (repo, reference, lockPath, options) => {
   }
 };
 
+export const listLockfiles = async (repo, reference) => {
+  const tree = await git(repo, 'ls-tree', '-r', '--name-only', reference);
+  return tree
+    .split('\n')
+    .filter(
+      (file) =>
+        path.posix.basename(file) === 'package-lock.json' &&
+        !file.split('/').includes('node_modules'),
+    );
+};
+
 export const auditRepo = async (repo, options) => {
   const result = { lockfiles: [], repo };
   try {
@@ -254,14 +265,7 @@ export const auditRepo = async (repo, options) => {
       return result;
     }
     result.reference = reference;
-    const tree = await git(repo, 'ls-tree', '-r', '--name-only', reference);
-    const locks = tree
-      .split('\n')
-      .filter(
-        (file) =>
-          path.posix.basename(file) === 'package-lock.json' &&
-          !file.split('/').includes('node_modules'),
-      );
+    const locks = await listLockfiles(repo, reference);
     for (const lockPath of locks) {
       result.lockfiles.push(
         await auditLockfile(repo, reference, lockPath, options),
