@@ -53,6 +53,7 @@
     "mikey-pro": "file:./configs",
     "minimatch": "^3.1.5",
     "prettier": "^3.6.2",
+    "semver": "^6.3.1",
     "stylelint": "^17.0.0",
     "svelte": "^5.43.14",
     "vite": "^8.4.2",

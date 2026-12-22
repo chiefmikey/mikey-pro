@@ -25,6 +25,7 @@ import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 
 import { climb, critical, npm } from './audit-fix.mjs';
+import { nodePinProblems } from './audit-node-pins.mjs';
 import { git, pool } from './audit-sweep.mjs';
 
 const run = promisify(execFile);
@@ -271,6 +272,7 @@ const verifyRepo = async ({ out, plan, recipes, root }) => {
     const after = await measure(directory, checks);
     outcome.held.push(
       ...problems(before, after).map((why) => `${lockfile}: ${why}`),
+      ...(await nodePinProblems(tree, lockfile)),
     );
     outcome.locks.push({ after, before, lockfile, specs: step.specs });
   }
