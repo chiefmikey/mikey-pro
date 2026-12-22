@@ -61,6 +61,7 @@
     "jest-global-package.js",
     "stylesheetParser.js",
     "testRules.js",
+    "typescriptProject.js",
     "README.md",
     "LICENSE",
     "index.d.ts"

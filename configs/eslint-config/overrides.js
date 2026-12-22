@@ -35,6 +35,7 @@ import {
   testingLibraryRules,
   testingLibrarySettings,
 } from './testRules.js';
+import { typescriptProject } from './typescriptProject.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
 const jsoncParser = {
@@ -71,7 +72,7 @@ export const ts = {
     parserOptions: {
       ecmaFeatures: { jsx: true },
       extraFileExtensions: ['.vue', '.svelte'],
-      project: true,
+      project: typescriptProject,
       tsconfigRootDir: process.cwd(),
     },
     sourceType: 'module',
@@ -494,6 +495,8 @@ const makeJestJs = (settings, scope = '') => {
       ...framework.relaxed,
       'jest/valid-expect-with-promise': 'off',
       ...testingLibraryRules,
+      // Tests read fixtures and temp folders from paths they build themselves
+      'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-array-callback-reference': 'off',
       'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
     },
@@ -525,7 +528,7 @@ const makeJestTs = (settings, scope = '') => {
       parserOptions: {
         ecmaFeatures: { jsx: true },
         extraFileExtensions: ['.vue', '.svelte'],
-        project: true,
+        project: typescriptProject,
         tsconfigRootDir: process.cwd(),
       },
     },
@@ -539,6 +542,8 @@ const makeJestTs = (settings, scope = '') => {
       'jest/valid-expect': framework.validExpect,
       ...framework.relaxed,
       ...testingLibraryRules,
+      // Tests read fixtures and temp folders from paths they build themselves
+      'security/detect-non-literal-fs-filename': 'off',
       'unicorn/no-array-callback-reference': 'off',
       'unicorn/prevent-abbreviations': ['warn', { ignore: [/e2e/u] }],
     },

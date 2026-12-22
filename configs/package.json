@@ -73,6 +73,7 @@
     "eslint-config/jest-global-package.js",
     "eslint-config/stylesheetParser.js",
     "eslint-config/testRules.js",
+    "eslint-config/typescriptProject.js",
     "eslint-config/flat.js",
     "eslint-config/index.d.ts",
     "prettier-config/index.js",
@@ -112,6 +113,14 @@
     "./eslint/flat.js": {
       "import": "./eslint-config/flat.js",
       "require": "./eslint-config/flat.js"
+    },
+    "./eslint/typescriptProject": {
+      "import": "./eslint-config/typescriptProject.js",
+      "require": "./eslint-config/typescriptProject.js"
+    },
+    "./eslint/typescriptProject.js": {
+      "import": "./eslint-config/typescriptProject.js",
+      "require": "./eslint-config/typescriptProject.js"
     },
     "./prettier": {
       "import": "./prettier-config/index.js",
