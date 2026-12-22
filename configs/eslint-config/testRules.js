@@ -3,7 +3,10 @@
 // Library and jest-dom correctness-only sets.
 import jest from 'eslint-plugin-jest';
 
-import { detectJestGlobals } from './jest-global-package.js';
+import {
+  declaresTestingLibrary,
+  detectJestGlobals,
+} from './jest-global-package.js';
 
 // Computed once at module load from the consumer's nearest package.json
 const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
@@ -106,6 +109,15 @@ export const testingLibraryRules = {
   'testing-library/prefer-screen-queries': 'off',
   'testing-library/render-result-naming-convention': 'off',
 };
+
+// The plugin's default ("aggressive reporting") treats any `render`, `screen`
+// or `findBy*` call as Testing Library's, so wrappers like './test-utils' are
+// covered. In a project that does not use Testing Library that flags correct
+// code: react-dom's `root.render()` inside act(), which React requires. There,
+// 'off' limits the rules to files importing '@testing-library/*' directly.
+export const testingLibrarySettings = declaresTestingLibrary()
+  ? {}
+  : { 'testing-library/utils-module': 'off' };
 
 // jest-dom: every rule here is a "use the nicer matcher" preference, and their
 // autofixes rewrite assertions (e.g. getAttribute() -> toHaveAttribute()), none

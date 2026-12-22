@@ -25,12 +25,14 @@ import {
 } from 'yaml-eslint-parser';
 
 import { detectWorkspaceOverrides } from './jest-global-package.js';
+import { stylesheetParser } from './stylesheetParser.js';
 import {
   declaresJestGlobals,
   jestDomRules,
   jestFrameworkRules,
   jestGlobalPackage,
   testingLibraryRules,
+  testingLibrarySettings,
 } from './testRules.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
@@ -195,6 +197,9 @@ export const ts = {
     '@typescript-eslint/no-unsafe-enum-comparison': 'error',
     '@typescript-eslint/no-unsafe-member-access': 'error',
     '@typescript-eslint/no-unsafe-unary-minus': 'error',
+    // Demands `value!` where the code says `value as T`, and `!` is what
+    // no-non-null-assertion forbids: with both on, neither form passes.
+    '@typescript-eslint/non-nullable-type-assertion-style': 'off',
     '@typescript-eslint/parameter-properties': [
       'error',
       { prefer: 'parameter-property' },
@@ -267,6 +272,7 @@ export const ts = {
 // CSS files
 export const css = {
   files: ['**/*.css'],
+  languageOptions: { parser: stylesheetParser },
   rules: {
     'prettier/prettier': ['warn', { parser: 'css' }],
   },
@@ -275,6 +281,7 @@ export const css = {
 // SCSS files
 export const scss = {
   files: ['**/*.scss'],
+  languageOptions: { parser: stylesheetParser },
   rules: {
     'prettier/prettier': ['warn', { parser: 'scss' }],
   },
@@ -283,6 +290,7 @@ export const scss = {
 // Less files
 export const less = {
   files: ['**/*.less'],
+  languageOptions: { parser: stylesheetParser },
   rules: {
     'prettier/prettier': ['warn', { parser: 'less' }],
   },
@@ -494,6 +502,7 @@ const makeJestJs = (settings, scope = '') => {
         // Detected per project ('@jest/globals' or 'vitest'); never hardcode.
         globalPackage: settings.globalPackage,
       },
+      ...testingLibrarySettings,
     },
   };
 };
@@ -536,6 +545,7 @@ const makeJestTs = (settings, scope = '') => {
       jest: {
         globalPackage: settings.globalPackage,
       },
+      ...testingLibrarySettings,
     },
   };
 };

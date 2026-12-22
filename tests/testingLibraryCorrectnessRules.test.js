@@ -123,6 +123,43 @@ const domImport = [
   '',
 ].join('\n');
 
+// A React component test with no Testing Library anywhere: `root.render` is
+// react-dom's, and React requires act() around it.
+const reactDomOnly = [
+  "import { act } from 'react';",
+  "import { createRoot } from 'react-dom/client';",
+  "import { expect, it } from 'vitest';",
+  '',
+  "it('renders', async () => {",
+  "  const container = document.createElement('div');",
+  '  const root = createRoot(container);',
+  '  await act(async () => {',
+  '    root.render(<button>Save</button>);',
+  '  });',
+  "  expect(container.textContent).toBe('Save');",
+  '});',
+  '',
+].join('\n');
+
+// Testing Library reached through a project's own wrapper module.
+const wrappedUtilities = [
+  "import { expect, it } from 'vitest';",
+  '',
+  "import { render, screen } from './test-utils';",
+  '',
+  "it('forgets to await', () => {",
+  '  render(<button>Save</button>);',
+  "  screen.findByText('Save');",
+  '  expect(1).toBe(1);',
+  '});',
+  '',
+].join('\n');
+
+const testingLibraryMessages = (messages) =>
+  messages
+    .filter((message) => message.ruleId?.startsWith('testing-library/'))
+    .map((message) => message.ruleId);
+
 // Rules turned off for every project (Jest and Vitest alike).
 const STYLE_RULES = [
   'jest-dom/prefer-checked',
@@ -261,6 +298,14 @@ const createProjects = async (temporaryDirectory) => {
         temporaryDirectory,
       }),
     ],
+    [
+      'withTestingLibrary',
+      await createProject({
+        devDependencies: { '@testing-library/react': '^16', vitest: '^5.1.2' },
+        name: 'with-testing-library-project',
+        temporaryDirectory,
+      }),
+    ],
   ]);
 
   // Pay the one-time plugin / TypeScript program cost under hookTimeout.
@@ -375,4 +420,24 @@ describe('testing-library and jest-dom rules with the shipped flat config', () =
       ).toHaveLength(1);
     },
   );
+
+  it('stays silent on react-dom tests in a project without Testing Library', async () => {
+    const messages = await projects.get('vitest')(
+      'react-dom.test.tsx',
+      reactDomOnly,
+    );
+
+    expect(testingLibraryMessages(messages)).toStrictEqual([]);
+  });
+
+  it('still checks wrapper modules in a project that declares Testing Library', async () => {
+    const messages = await projects.get('withTestingLibrary')(
+      'wrapped.test.tsx',
+      wrappedUtilities,
+    );
+
+    expect(testingLibraryMessages(messages)).toStrictEqual([
+      'testing-library/await-async-queries',
+    ]);
+  });
 });

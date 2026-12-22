@@ -22,9 +22,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const rootDir = join(import.meta.dirname, '..');
 const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
-const { detectJestGlobalPackage, detectJestGlobals } = await import(
-  join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
-);
+const { declaresTestingLibrary, detectJestGlobalPackage, detectJestGlobals } =
+  await import(
+    join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
+  );
 
 const writeFile = (directory, relativePath, value) => {
   const filePath = join(directory, relativePath);
@@ -147,6 +148,34 @@ describe('monorepo test-framework detection (fixtures)', () => {
     );
 
     expect(detectJestGlobalPackage(directory)).toBe('@jest/globals');
+  });
+
+  it('finds Testing Library at the root, in a member, or in a parent', () => {
+    const none = workspace(
+      'tl-none',
+      { devDependencies: { vitest: '^4' }, workspaces: ['apps/*'] },
+      { 'apps/web': { devDependencies: { react: '^19' } } },
+    );
+    const member = workspace(
+      'tl-member',
+      { workspaces: ['apps/*', 'packages/*'] },
+      {
+        'apps/web': { devDependencies: { '@testing-library/react': '^16' } },
+        'packages/lib': { name: 'lib' },
+      },
+    );
+
+    expect(declaresTestingLibrary(none)).toBe(false);
+    expect(declaresTestingLibrary(member)).toBe(true);
+    // declared by a sibling member, seen by walking up to the workspace root
+    expect(declaresTestingLibrary(join(member, 'packages', 'lib'))).toBe(true);
+  });
+
+  it('assumes Testing Library when package.json cannot be read', () => {
+    const directory = workspace('tl-malformed', {}, {});
+    writeFile(directory, 'package.json', '{ not json');
+
+    expect(declaresTestingLibrary(directory)).toBe(true);
   });
 });
 
