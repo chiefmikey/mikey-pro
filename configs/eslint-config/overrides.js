@@ -357,7 +357,8 @@ export const toml = {
 // Markdown files — uses @eslint/markdown language plugin
 export const md = {
   files: ['**/*.md'],
-  language: 'markdown/commonmark',
+  // GitHub's Markdown: CommonMark reads a `- [ ]` checkbox as a broken link label
+  language: 'markdown/gfm',
   rules: {
     'markdown/fenced-code-language': 'error',
     'markdown/heading-increment': 'error',
@@ -365,7 +366,13 @@ export const md = {
     'markdown/no-empty-links': 'error',
     'markdown/no-html': 'off',
     'markdown/no-invalid-label-refs': 'error',
-    'markdown/no-missing-label-refs': 'error',
+    // GitHub alerts (`> [!NOTE]`) look like link labels too
+    'markdown/no-missing-label-refs': [
+      'error',
+      {
+        allowLabels: ['!CAUTION', '!IMPORTANT', '!NOTE', '!TIP', '!WARNING'],
+      },
+    ],
   },
 };
 
