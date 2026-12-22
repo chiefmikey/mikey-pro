@@ -31,6 +31,7 @@ import {
   jestDomRules,
   jestFrameworkRules,
   jestGlobalPackage,
+  testGlobals,
   testingLibraryRules,
   testingLibrarySettings,
 } from './testRules.js';
@@ -477,7 +478,7 @@ const makeJestJs = (settings, scope = '') => {
   return {
     files: JEST_JS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
     languageOptions: {
-      globals: { jest: true },
+      globals: testGlobals,
     },
     rules: {
       ...jest.configs['flat/all'].rules,
@@ -513,7 +514,7 @@ const makeJestTs = (settings, scope = '') => {
   return {
     files: JEST_TS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
     languageOptions: {
-      globals: { jest: true },
+      globals: testGlobals,
       parser: tsParser,
       // Preserve the `ts` override's JSX + type-aware parserOptions (overrides.js:20-29).
       // Flat config merges languageOptions per matching block in array order; this

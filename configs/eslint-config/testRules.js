@@ -2,6 +2,7 @@
 // plugin's Vitest relaxation, jest/valid-expect options, and the Testing
 // Library and jest-dom correctness-only sets.
 import jest from 'eslint-plugin-jest';
+import globals from 'globals';
 
 import {
   declaresTestingLibrary,
@@ -12,6 +13,12 @@ import {
 const { declaresJestGlobals, globalPackage: jestGlobalPackage } =
   detectJestGlobals();
 export { declaresJestGlobals, jestGlobalPackage };
+
+// describe, it, expect and friends, for projects that use them unimported
+// (Jest's default, Vitest's `globals: true`); without them no-undef flags every
+// call. Both sets everywhere: a project can be midway between frameworks, and a
+// name from the wrong one throws as soon as the test runs.
+export const testGlobals = { ...globals.jest, ...globals.vitest };
 
 // Vitest projects get the jest plugin's correctness rules only. Since 10.3.14
 // Vitest tests are recognised by eslint-plugin-jest, so its opinionated Jest

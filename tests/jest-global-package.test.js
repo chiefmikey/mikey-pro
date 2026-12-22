@@ -420,6 +420,32 @@ describe('jest rules with the shipped flat config', () => {
     }
   });
 
+  // `globals: { jest: true }` declared only a global called "jest", so every
+  // unimported describe/it/expect was "not defined" up to 10.3.20.
+  it.each([
+    ['jest', 'js', 'jest.fn'],
+    ['jest', 'ts', 'jest.fn'],
+    ['plainJest', 'js', 'jest.fn'],
+    ['vitest', 'js', 'vi.fn'],
+    ['vitest', 'ts', 'vi.fn'],
+  ])(
+    'knows unimported test functions, and only those (%s, .test.%s)',
+    async (name, extension, mock) => {
+      const messages = await projects[name].lint(
+        `globals.test.${extension}`,
+        `${globalsTestFile}${mock}();\nnotDefinedAnywhere();\n`,
+      );
+      const undefinedNames = messages
+        .filter((message) => message.ruleId === 'no-undef')
+        .map((message) => message.message);
+
+      expect(fatal(messages)).toStrictEqual([]);
+      expect(undefinedNames).toStrictEqual([
+        "'notDefinedAnywhere' is not defined.",
+      ]);
+    },
+  );
+
   it('still reports jest/require-hook for a real violation in a Jest project', async () => {
     const messages = await projects.jest.lint(
       'bad.test.js',

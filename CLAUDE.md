@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.3.20), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.3.21), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -137,6 +137,7 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **Stylesheets need `stylesheetParser` in their override** — ESLint's default parser reads CSS/SCSS/Less as JavaScript, so up to 10.3.20 every stylesheet in every consumer failed with a fatal parsing error and `prettier/prettier` never ran on it. The old file-type tests missed it because they linted `test-files/` through this repo's own `eslint.config.js`, which ignores that folder. `tests/file-types.test.js` now lints samples through the shipped config; a new file type gets a row there.
 - **`@typescript-eslint/non-nullable-type-assertion-style` stays off** — it demands the `!` that `no-non-null-assertion` forbids, so no form of the line passes. `tests/rules.test.js` guards it.
 - **Testing Library's "aggressive reporting" is off in projects that declare no `@testing-library/*`** (`testingLibrarySettings`, from `declaresTestingLibrary()`) — otherwise react-dom's `root.render()` inside `act()` is reported as a Testing Library call. Projects that declare it keep the default, so wrappers such as `./test-utils` are still checked.
+- **Flat config has no `env`; test globals are declared by name** — `globals: { jest: true }` declares one global called `jest`, so up to 10.3.20 every unimported `describe`/`it`/`expect` was a `no-undef` error. The test overrides use `testGlobals` (Jest and Vitest sets together) from `testRules.js`. `tests/jest-global-package.test.js` guards it.
 - **The jest `globalPackage` is detected per consumer project; never hardcode it** — `settings.jest.globalPackage` in `jestJs`/`jestTs` comes from `detectJestGlobalPackage()` (`configs/eslint-config/jest-global-package.js`, reads the nearest package.json). Jest repos import from `@jest/globals`, Vitest repos from `vitest`; a single hardcoded value gives false `jest/require-hook` errors on every top-level describe/hook in the other stack. `tests/jest-global-package.test.js` guards it.
 
 ## Testing
