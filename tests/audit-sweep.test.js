@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { upgradeSpecs } from '../scripts/audit-fix.mjs';
+import { problems } from '../scripts/audit-ship.mjs';
 import { exitCode, summarizeAudit, sweep } from '../scripts/audit-sweep.mjs';
 
 const advisory = (severity) => ({ severity, url: `https://ghsa/${severity}` });
@@ -101,6 +102,22 @@ describe('upgradeSpecs', () => {
     expect(
       upgradeSpecs(beta, ['next-auth'], fixes, () => '5.1.0'),
     ).toStrictEqual(['next-auth@^5.1.0']);
+  });
+});
+
+describe('problems', () => {
+  const after = { install: 0, scripts: { build: 2 } };
+
+  it('holds a failing check when the old install was too broken to run it', () => {
+    expect(problems({ install: 1, scripts: {} }, after)).toStrictEqual([
+      'build fails and the old install could not show it did before',
+    ]);
+  });
+
+  it('lets through a check that already failed before', () => {
+    expect(
+      problems({ install: 0, scripts: { build: 2 } }, after),
+    ).toStrictEqual([]);
   });
 });
 

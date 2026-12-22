@@ -107,7 +107,15 @@ export const problems = (before, after) => {
     }
   }
   for (const [name, code] of Object.entries(after.scripts)) {
-    if (code !== 0 && before.scripts[name] === 0) {
+    if (code === 0) {
+      continue;
+    }
+    if (before.install !== 0) {
+      // Nothing ran before, so nothing shows the failure is an old one.
+      found.push(
+        `${name} fails and the old install could not show it did before`,
+      );
+    } else if (before.scripts[name] === 0) {
       found.push(`${name} now fails`);
     }
   }
