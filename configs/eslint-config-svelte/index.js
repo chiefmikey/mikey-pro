@@ -1,5 +1,6 @@
 // Modern Svelte ESLint configuration for Mikey Pro
 import svelte from 'eslint-plugin-svelte';
+import tsParser from '@typescript-eslint/parser';
 import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import svelteParser from 'svelte-eslint-parser';
@@ -20,6 +21,9 @@ const svelteConfig = {
         jsx: true,
       },
       ecmaVersion: 'latest',
+      // The script block of a `lang="ts"` component; plain ones keep the
+      // default parser
+      parser: { ts: tsParser, typescript: tsParser },
       sourceType: 'module',
     },
   },
