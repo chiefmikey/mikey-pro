@@ -4,12 +4,10 @@
  * Run with: node tests/verify-setup.js
  */
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
+const rootDir = path.join(__dirname, '..');
 
 console.log('Verifying test setup...\n');
 
@@ -19,34 +17,34 @@ const checks = [
     name: 'Test directory exists',
   },
   {
-    check: () => existsSync(join(__dirname, 'configs.test.js')),
+    check: () => existsSync(path.join(__dirname, 'configs.test.js')),
     name: 'Config tests exist',
   },
   {
-    check: () => existsSync(join(__dirname, 'linting.test.js')),
+    check: () => existsSync(path.join(__dirname, 'linting.test.js')),
     name: 'Linting tests exist',
   },
   {
-    check: () => existsSync(join(__dirname, 'formatting.test.js')),
+    check: () => existsSync(path.join(__dirname, 'formatting.test.js')),
     name: 'Formatting tests exist',
   },
   {
-    check: () => existsSync(join(__dirname, 'integration.test.js')),
+    check: () => existsSync(path.join(__dirname, 'integration.test.js')),
     name: 'Integration tests exist',
   },
   {
-    check: () => existsSync(join(rootDir, 'vitest.config.js')),
+    check: () => existsSync(path.join(rootDir, 'vitest.config.js')),
     name: 'Vitest config exists',
   },
   {
-    check: () => existsSync(join(rootDir, 'test-files')),
+    check: () => existsSync(path.join(rootDir, 'test-files')),
     name: 'Test files directory exists',
   },
   {
     check: async () => {
       try {
         const config = await import(
-          join(rootDir, 'configs', 'eslint-config', 'index.js')
+          path.join(rootDir, 'configs', 'eslint-config', 'index.js')
         );
         return config.default && Array.isArray(config.default);
       } catch {

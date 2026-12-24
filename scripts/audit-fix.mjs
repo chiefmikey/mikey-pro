@@ -72,6 +72,9 @@ const older = (version, range) => {
   return index !== -1 && (found[index] ?? 0) < floor[index];
 };
 
+const isMikeyPro = (name) =>
+  name === 'mikey-pro' || name.startsWith('@mikey-pro/');
+
 /**
  * The `name@version` specs that move `direct` dependencies off an advisory,
  * plus the packages that must move with them. Never lowers one: npm offers an
@@ -98,8 +101,6 @@ export const upgradeSpecs = (manifest, direct, fixes, latest) => {
       }
     }
   };
-  const isMikeyPro = (name) =>
-    name === 'mikey-pro' || name.startsWith('@mikey-pro/');
   together((name) => name === 'vitest' || name.startsWith('@vitest/'));
   together(isMikeyPro);
   // mikey-pro peers stylelint 17; a repo pinned to 16 cannot install it.
@@ -263,7 +264,8 @@ const main = async () => {
     },
   });
   const only = values.only?.split(',');
-  const results = (await readJson(values.report)).filter(
+  const report = await readJson(values.report);
+  const results = report.filter(
     (result) =>
       (!only || only.includes(result.repo)) &&
       result.lockfiles.some((lock) => lock.findings?.length),

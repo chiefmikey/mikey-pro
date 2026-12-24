@@ -60,14 +60,17 @@ export const findRepos = async (root, depth = 3) => {
     );
   };
   await walk(root, 0);
-  return found.sort((a, b) => a.localeCompare(b));
+  return found.toSorted((a, b) => a.localeCompare(b));
 };
 
 // `origin` first. A repo whose origin is gone is read from another remote, not
 // from whatever old copy is left locally.
 export const fetchRemote = async (repo) => {
-  const names = (await git(repo, 'remote')).split('\n').filter(Boolean);
-  names.sort((a, b) => Number(b === 'origin') - Number(a === 'origin'));
+  const listed = await git(repo, 'remote');
+  const names = listed
+    .split('\n')
+    .filter(Boolean)
+    .toSorted((a, b) => Number(b === 'origin') - Number(a === 'origin'));
   for (const remote of names) {
     try {
       await git(repo, 'fetch', '--quiet', remote);
@@ -102,7 +105,8 @@ const lockedVersions = (lock, nodes) => [
 const resolveLocked = (packages, from, name) => {
   let directory = from;
   for (;;) {
-    const candidate = `${directory ? `${directory}/` : ''}node_modules/${name}`;
+    const prefix = directory ? `${directory}/` : '';
+    const candidate = `${prefix}node_modules/${name}`;
     const entry = packages[candidate];
     if (entry) {
       return entry.link ? entry.resolved : candidate;
@@ -155,7 +159,7 @@ const directDependencies = (lock, nodes) => {
       }
     }
   }
-  return [...direct].sort((a, b) => a.localeCompare(b));
+  return [...direct].toSorted((a, b) => a.localeCompare(b));
 };
 
 /** The advisories themselves (not every package that inherits one). */

@@ -22,7 +22,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import {
@@ -38,17 +38,17 @@ import {
 const REQUIRE_HOOK_RULE = 'jest/require-hook';
 const PREFER_IMPORTING_RULE = 'jest/prefer-importing-jest-globals';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 // Loaded by path (not a package specifier): the module under test lives in the
 // sibling configs/ package, and the package is not self-resolvable from tests/.
 const { detectJestGlobalPackage, detectJestGlobals } = await import(
-  join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
+  path.join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
 );
 
 const writeJson = (directory, relativePath, value) => {
-  const filePath = join(directory, relativePath);
-  mkdirSync(join(filePath, '..'), { recursive: true });
+  const filePath = path.join(directory, relativePath);
+  mkdirSync(path.join(filePath, '..'), { recursive: true });
   writeFileSync(
     filePath,
     typeof value === 'string' ? value : JSON.stringify(value),
@@ -60,7 +60,7 @@ describe('detectJestGlobalPackage', () => {
   let base;
 
   const project = (name, packageJson) => {
-    const directory = join(base, name);
+    const directory = path.join(base, name);
     mkdirSync(directory, { recursive: true });
     if (packageJson !== undefined) {
       writeJson(directory, 'package.json', packageJson);
@@ -71,7 +71,7 @@ describe('detectJestGlobalPackage', () => {
   beforeAll(() => {
     // os tmpdir, not the repo: the "missing package.json" case walks up to the
     // filesystem root and must not find this repo's own package.json.
-    base = mkdtempSync(join(tmpdir(), 'jest-global-package-unit-'));
+    base = mkdtempSync(path.join(tmpdir(), 'jest-global-package-unit-'));
   });
 
   afterAll(() => {
@@ -145,7 +145,7 @@ describe('detectJestGlobalPackage', () => {
 
   it('walks up from a nested directory to the nearest package.json', () => {
     const directory = project('walk-up', { devDependencies: { vitest: '^4' } });
-    const nested = join(directory, 'src', 'deep', 'dir');
+    const nested = path.join(directory, 'src', 'deep', 'dir');
     mkdirSync(nested, { recursive: true });
 
     expect(detectJestGlobalPackage(nested)).toBe('vitest');
@@ -159,9 +159,9 @@ describe('detectJestGlobalPackage', () => {
       devDependencies: { '@jest/globals': '^30' },
     });
 
-    expect(detectJestGlobalPackage(join(directory, 'packages', 'app'))).toBe(
-      '@jest/globals',
-    );
+    expect(
+      detectJestGlobalPackage(path.join(directory, 'packages', 'app')),
+    ).toBe('@jest/globals');
   });
 
   it('falls back to the default when there is no package.json', () => {
@@ -182,9 +182,9 @@ describe('detectJestGlobalPackage', () => {
     });
     writeJson(directory, 'packages/app/package.json', '{ nope');
 
-    expect(detectJestGlobalPackage(join(directory, 'packages', 'app'))).toBe(
-      '@jest/globals',
-    );
+    expect(
+      detectJestGlobalPackage(path.join(directory, 'packages', 'app')),
+    ).toBe('@jest/globals');
   });
 
   it.each([
@@ -200,7 +200,7 @@ describe('detectJestGlobalPackage', () => {
 
   it('falls back to the default when package.json is a directory', () => {
     const directory = project('dir-package-json');
-    mkdirSync(join(directory, 'package.json'));
+    mkdirSync(path.join(directory, 'package.json'));
 
     expect(detectJestGlobalPackage(directory)).toBe('@jest/globals');
   });
@@ -246,6 +246,14 @@ describe('detectJestGlobalPackage', () => {
   });
 });
 
+const requireHook = (messages) =>
+  messages.filter((message) => message.ruleId === REQUIRE_HOOK_RULE);
+const fatal = (messages) => messages.filter((message) => message.fatal);
+const validExpect = (messages) =>
+  messages.filter((message) => message.ruleId === 'jest/valid-expect');
+const preferImporting = (messages) =>
+  messages.filter((message) => message.ruleId === PREFER_IMPORTING_RULE);
+
 describe('jest rules with the shipped flat config', () => {
   const jestTestFile = [
     "import { beforeEach, describe, expect, it } from '@jest/globals';",
@@ -289,7 +297,7 @@ describe('jest rules with the shipped flat config', () => {
   // evaluated, so load it fresh with cwd pointed at the fixture project, then
   // lint from that project. ts-aware blocks also take tsconfigRootDir from it.
   const createProject = async (name, devDependencies) => {
-    const directory = join(temporaryDirectory, name);
+    const directory = path.join(temporaryDirectory, name);
     mkdirSync(directory, { recursive: true });
     writeJson(directory, 'package.json', { devDependencies, name });
     writeJson(directory, 'tsconfig.json', {
@@ -319,25 +327,25 @@ describe('jest rules with the shipped flat config', () => {
     });
     const run = async (instance, relativePath, content) => {
       // typescript-eslint's `project` lookup needs the file on disk.
-      const filePath = join(directory, relativePath);
+      const filePath = path.join(directory, relativePath);
       writeFileSync(filePath, content, 'utf8');
       const [result] = await instance.lintText(content, { filePath });
       return result;
     };
-    const lint = async (relativePath, content) =>
-      (await run(eslint, relativePath, content)).messages;
+    const lint = async (relativePath, content) => {
+      const { messages } = await run(eslint, relativePath, content);
+      return messages;
+    };
     // Output of a `--fix` pass (the source text when nothing was fixed).
-    const fix = async (relativePath, content) =>
-      (await run(fixer, relativePath, content)).output ?? content;
+    const fix = async (relativePath, content) => {
+      const { output } = await run(fixer, relativePath, content);
+      return output ?? content;
+    };
     return { config, directory, fix, lint };
   };
 
-  const requireHook = (messages) =>
-    messages.filter((message) => message.ruleId === REQUIRE_HOOK_RULE);
-  const fatal = (messages) => messages.filter((message) => message.fatal);
-
   beforeAll(async () => {
-    temporaryDirectory = join(
+    temporaryDirectory = path.join(
       rootDir,
       `jest-global-package-tmp-${randomBytes(6).toString('hex')}`,
     );
@@ -412,7 +420,7 @@ describe('jest rules with the shipped flat config', () => {
           overrideConfigFile: true,
         });
         const calculated = await eslint.calculateConfigForFile(
-          join(project.directory, `example.test.${extension}`),
+          path.join(project.directory, `example.test.${extension}`),
         );
 
         expect(calculated.settings.jest.globalPackage).toBe(expected);
@@ -494,15 +502,17 @@ describe('jest rules with the shipped flat config', () => {
     'keeps Jest style rules off in a Vitest project but on in a Jest project (.test.%s)',
     async (extension) => {
       const file = `style.test.${extension}`;
-      const vitestHits = (await projects.vitest.lint(file, styleFile)).filter(
-        (message) => STYLE_RULES.has(message.ruleId),
+      const vitestMessages = await projects.vitest.lint(file, styleFile);
+      const jestMessages = await projects.jest.lint(
+        file,
+        styleFile.replace('vitest', '@jest/globals'),
       );
-      const jestHits = (
-        await projects.jest.lint(
-          file,
-          styleFile.replace('vitest', '@jest/globals'),
-        )
-      ).filter((message) => STYLE_RULES.has(message.ruleId));
+      const vitestHits = vitestMessages.filter((message) =>
+        STYLE_RULES.has(message.ruleId),
+      );
+      const jestHits = jestMessages.filter((message) =>
+        STYLE_RULES.has(message.ruleId),
+      );
 
       expect(vitestHits).toStrictEqual([]);
       expect(jestHits.length).toBeGreaterThan(0);
@@ -526,8 +536,6 @@ describe('jest rules with the shipped flat config', () => {
     '});',
     '',
   ].join('\n');
-  const validExpect = (messages) =>
-    messages.filter((message) => message.ruleId === 'jest/valid-expect');
 
   it.each(['js', 'ts'])(
     'accepts expect(value, message) in a Vitest project (.test.%s)',
@@ -553,8 +561,6 @@ describe('jest rules with the shipped flat config', () => {
   // eslint-plugin-jest's prefer-importing-jest-globals autofix hardcodes
   // `from '@jest/globals'` whatever settings.jest.globalPackage says, so it is
   // only on for projects that declare @jest/globals.
-  const preferImporting = (messages) =>
-    messages.filter((message) => message.ruleId === PREFER_IMPORTING_RULE);
 
   it.each(['js', 'ts'])(
     'does not report or inject @jest/globals in a Vitest-globals project (.test.%s)',

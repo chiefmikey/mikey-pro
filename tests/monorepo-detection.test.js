@@ -15,21 +15,21 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 const { declaresTestingLibrary, detectJestGlobalPackage, detectJestGlobals } =
   await import(
-    join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
+    path.join(rootDir, 'configs', 'eslint-config', 'jest-global-package.js')
   );
 
 const writeFile = (directory, relativePath, value) => {
-  const filePath = join(directory, relativePath);
-  mkdirSync(join(filePath, '..'), { recursive: true });
+  const filePath = path.join(directory, relativePath);
+  mkdirSync(path.join(filePath, '..'), { recursive: true });
   writeFileSync(
     filePath,
     typeof value === 'string' ? value : JSON.stringify(value),
@@ -43,7 +43,10 @@ describe('monorepo test-framework detection (fixtures)', () => {
 
   beforeAll(() => {
     base = mkdtempSync(
-      join(tmpdir(), `mikey-pro-monorepo-${randomBytes(4).toString('hex')}-`),
+      path.join(
+        tmpdir(),
+        `mikey-pro-monorepo-${randomBytes(4).toString('hex')}-`,
+      ),
     );
   });
   afterAll(() => {
@@ -51,7 +54,7 @@ describe('monorepo test-framework detection (fixtures)', () => {
   });
 
   const workspace = (name, rootJson, members) => {
-    const directory = join(base, name);
+    const directory = path.join(base, name);
     writeFile(directory, 'package.json', { name, ...rootJson });
     for (const [relative, json] of Object.entries(members)) {
       writeFile(directory, `${relative}/package.json`, json);
@@ -96,13 +99,13 @@ describe('monorepo test-framework detection (fixtures)', () => {
     );
 
     expect(detectJestGlobalPackage(directory)).toBe('vitest');
-    expect(detectJestGlobalPackage(join(directory, 'apps', 'web', 'src'))).toBe(
-      'vitest',
-    );
+    expect(
+      detectJestGlobalPackage(path.join(directory, 'apps', 'web', 'src')),
+    ).toBe('vitest');
     // a member declaring nothing falls through to the workspace answer
-    expect(detectJestGlobalPackage(join(directory, 'packages', 'lib'))).toBe(
-      'vitest',
-    );
+    expect(
+      detectJestGlobalPackage(path.join(directory, 'packages', 'lib')),
+    ).toBe('vitest');
   });
 
   it('pnpm-workspace.yaml members are consulted too', () => {
@@ -132,12 +135,12 @@ describe('monorepo test-framework detection (fixtures)', () => {
     );
 
     expect(detectJestGlobalPackage(directory)).toBe('@jest/globals');
-    expect(detectJestGlobalPackage(join(directory, 'apps', 'web'))).toBe(
+    expect(detectJestGlobalPackage(path.join(directory, 'apps', 'web'))).toBe(
       'vitest',
     );
-    expect(detectJestGlobalPackage(join(directory, 'packages', 'lib'))).toBe(
-      '@jest/globals',
-    );
+    expect(
+      detectJestGlobalPackage(path.join(directory, 'packages', 'lib')),
+    ).toBe('@jest/globals');
   });
 
   it('a workspace with no framework anywhere keeps the default', () => {
@@ -168,7 +171,9 @@ describe('monorepo test-framework detection (fixtures)', () => {
     expect(declaresTestingLibrary(none)).toBe(false);
     expect(declaresTestingLibrary(member)).toBe(true);
     // declared by a sibling member, seen by walking up to the workspace root
-    expect(declaresTestingLibrary(join(member, 'packages', 'lib'))).toBe(true);
+    expect(declaresTestingLibrary(path.join(member, 'packages', 'lib'))).toBe(
+      true,
+    );
   });
 
   it('assumes Testing Library when package.json cannot be read', () => {
@@ -179,12 +184,24 @@ describe('monorepo test-framework detection (fixtures)', () => {
   });
 });
 
+// Jest style rules that Vitest projects must not get.
+const styleJestErrors = (messages) =>
+  messages.filter(
+    (m) =>
+      m.ruleId?.startsWith('jest/') &&
+      ![
+        'jest/no-focused-tests',
+        'jest/valid-expect',
+        'jest/no-identical-title',
+      ].includes(m.ruleId),
+  );
+
 describe('shipped config end to end', () => {
   let temporaryDirectory;
 
   // The config reads process.cwd() at module load; load it fresh per project.
   const loadProject = async (name, files) => {
-    const directory = join(temporaryDirectory, name);
+    const directory = path.join(temporaryDirectory, name);
     mkdirSync(directory, { recursive: true });
     for (const [relative, value] of Object.entries(files)) {
       writeFile(directory, relative, value);
@@ -237,20 +254,8 @@ describe('shipped config end to end', () => {
     '',
   ].join('\n');
 
-  // Jest style rules that Vitest projects must not get.
-  const styleJestErrors = (messages) =>
-    messages.filter(
-      (m) =>
-        m.ruleId?.startsWith('jest/') &&
-        ![
-          'jest/no-focused-tests',
-          'jest/valid-expect',
-          'jest/no-identical-title',
-        ].includes(m.ruleId),
-    );
-
   beforeAll(() => {
-    temporaryDirectory = join(
+    temporaryDirectory = path.join(
       rootDir,
       `monorepo-yaml-koa-tmp-${randomBytes(6).toString('hex')}`,
     );
@@ -287,11 +292,15 @@ describe('shipped config end to end', () => {
       },
       'tsconfig.json': tsconfig,
     });
-    const web = (await project.lint('apps/web/sum.test.ts', vitestTest))
-      .messages;
+    const { messages: web } = await project.lint(
+      'apps/web/sum.test.ts',
+      vitestTest,
+    );
     const jestStyle = vitestTest.replace("'vitest'", "'@jest/globals'");
-    const rootMessages = (await project.lint('sum.test.ts', jestStyle))
-      .messages;
+    const { messages: rootMessages } = await project.lint(
+      'sum.test.ts',
+      jestStyle,
+    );
 
     expect(styleJestErrors(web)).toStrictEqual([]);
     // The root is a real Jest project: the full ruleset still applies there.

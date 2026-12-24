@@ -13,22 +13,27 @@
  *   which breaks lintText without a real project on disk.
  */
 
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 const rootDir = import.meta.dirname
-  ? join(import.meta.dirname, '..')
+  ? path.join(import.meta.dirname, '..')
   : process.cwd();
 
-const reactConfigPath = join(
+const reactConfigPath = path.join(
   rootDir,
   'configs',
   'eslint-config-react',
   'index.js',
 );
-const vueConfigPath = join(rootDir, 'configs', 'eslint-config-vue', 'index.js');
+const vueConfigPath = path.join(
+  rootDir,
+  'configs',
+  'eslint-config-vue',
+  'index.js',
+);
 
 // Framework plugins are available in root node_modules via file: devDependencies
 
@@ -198,8 +203,8 @@ describe('Svelte Framework Violations', () => {
   let eslint;
 
   beforeAll(async () => {
-    const sveltePlugin = (await import('eslint-plugin-svelte')).default;
-    const svelteParser = (await import('svelte-eslint-parser')).default;
+    const { default: sveltePlugin } = await import('eslint-plugin-svelte');
+    const { default: svelteParser } = await import('svelte-eslint-parser');
 
     eslint = new ESLint({
       overrideConfig: [
@@ -215,8 +220,8 @@ describe('Svelte Framework Violations', () => {
           plugins: { svelte: sveltePlugin },
           rules: {
             'svelte/no-at-html-tags': 'error',
-            'svelte/require-each-key': 'error',
             'svelte/no-useless-mustaches': 'error',
+            'svelte/require-each-key': 'error',
           },
         },
       ],
@@ -281,8 +286,8 @@ describe('Angular Framework Violations', () => {
 
   beforeAll(async () => {
     // Build a minimal inline config without type-aware rules so the parser works with lintText.
-    const angularPlugin = (await import('@angular-eslint/eslint-plugin'))
-      .default;
+    const { default: angularPlugin } =
+      await import('@angular-eslint/eslint-plugin');
     const tsParser = await import('@typescript-eslint/parser');
 
     eslint = new ESLint({

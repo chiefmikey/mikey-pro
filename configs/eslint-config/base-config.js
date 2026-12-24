@@ -1,10 +1,8 @@
 // Base configuration for Mikey Pro ESLint
 import js from '@eslint/js';
-import html from '@html-eslint/eslint-plugin';
-import htmlParser from '@html-eslint/parser';
 import markdown from '@eslint/markdown';
+import html from '@html-eslint/eslint-plugin';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
-import tsParser from '@typescript-eslint/parser';
 import boundaries from 'eslint-plugin-boundaries';
 import compat from 'eslint-plugin-compat';
 import cypress from 'eslint-plugin-cypress';
@@ -15,7 +13,6 @@ import jsonc from 'eslint-plugin-jsonc';
 import nPlugin from 'eslint-plugin-n';
 import noOnlyTests from 'eslint-plugin-no-only-tests';
 import noSecrets from 'eslint-plugin-no-secrets';
-
 import perfectionist from 'eslint-plugin-perfectionist';
 import prettier from 'eslint-plugin-prettier';
 import promise from 'eslint-plugin-promise';
@@ -423,11 +420,6 @@ export const baseConfig = {
     'symbol-description': 'error',
 
     'unicorn/expiring-todo-comments': 'off',
-    'unicorn/no-array-for-each': 'off',
-    'unicorn/no-keyword-prefix': 'off',
-    'unicorn/no-null': 'off',
-    'unicorn/prefer-query-selector': 'off',
-    'unicorn/prefer-spread': 'off',
     'unicorn/filename-case': [
       'error',
       {
@@ -436,10 +428,15 @@ export const baseConfig = {
       },
     ],
     'unicorn/no-array-callback-reference': 'off',
+    'unicorn/no-array-for-each': 'off',
+    'unicorn/no-keyword-prefix': 'off',
+    'unicorn/no-null': 'off',
     'unicorn/no-useless-undefined': ['error', { checkArguments: true }],
     'unicorn/prefer-array-flat': ['error', { functions: ['flatten'] }],
     'unicorn/prefer-at': 'off',
     'unicorn/prefer-blob-reading-methods': 'error',
+    'unicorn/prefer-query-selector': 'off',
+    'unicorn/prefer-spread': 'off',
     'unicorn/prefer-string-replace-all': 'error',
     'unicorn/prefer-string-slice': 'error',
     'unicorn/prefer-type-error': 'error',
@@ -447,7 +444,7 @@ export const baseConfig = {
       'warn',
       {
         allowList: { e2e: true, params: true, props: true, ref: true },
-        ignore: [/e2e/],
+        ignore: [/e2e/u],
       },
     ],
     'unicorn/require-post-message-target-origin': 'error',

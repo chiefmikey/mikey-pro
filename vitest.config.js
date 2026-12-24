@@ -17,8 +17,8 @@ export default defineConfig({
     environment: 'node',
     exclude: ['node_modules', 'dist', 'build'],
     globals: true,
+    hookTimeout: 180_000, // 3 minutes for consumer-simulation npm install + cleanup
     include: ['tests/**/*.test.js'],
-    hookTimeout: 180000, // 3 minutes for consumer-simulation npm install + cleanup
-    testTimeout: 60000, // 60s for ESLint cold-start under parallel load
+    testTimeout: 60_000, // 60s for ESLint cold-start under parallel load
   },
 });
