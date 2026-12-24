@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.3.21), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.3.22), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -138,6 +138,10 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **`@typescript-eslint/non-nullable-type-assertion-style` stays off** — it demands the `!` that `no-non-null-assertion` forbids, so no form of the line passes. `tests/rules.test.js` guards it.
 - **Testing Library's "aggressive reporting" is off in projects that declare no `@testing-library/*`** (`testingLibrarySettings`, from `declaresTestingLibrary()`) — otherwise react-dom's `root.render()` inside `act()` is reported as a Testing Library call. Projects that declare it keep the default, so wrappers such as `./test-utils` are still checked.
 - **Flat config has no `env`; test globals are declared by name** — `globals: { jest: true }` declares one global called `jest`, so up to 10.3.20 every unimported `describe`/`it`/`expect` was a `no-undef` error. The test overrides use `testGlobals` (Jest and Vitest sets together) from `testRules.js`. `tests/jest-global-package.test.js` guards it.
+- **Tool config files are on the devDependencies allowlist by name** — `eslint.config.*`, `prettier.config.*`, bundler configs and `esbuild.mjs` run at build time. Keep the list explicit, not `*.config.*`, so `src/app.config.ts` is still checked. `tests/false-alarms.test.js` guards both directions.
+- **`compat/compat` is off only for paths that cannot reach a browser** (`compatNodeCode`, `compatNodeScripts`: server, tests, configs, `scripts/` outside `src`/`public`/`static`/`assets`). A Node package laid out otherwise should set its own `browserslist` (for example `node >= 20`).
+- **TypeScript files outside the tsconfig `include` get their own program** (`typescriptParser.js`) — with `project: true` the parser alone reports a fatal error and nothing in the file is linted. Use `typescriptParser`, not `@typescript-eslint/parser`, in any override that sets `project`.
+- **Markdown is linted as `markdown/gfm`** (commonmark reads `- [x]` as a label reference), and **`no-undef` is off for TypeScript files only** (`NodeJS.Timeout`; `tsc` reports undefined names).
 - **The jest `globalPackage` is detected per consumer project; never hardcode it** — `settings.jest.globalPackage` in `jestJs`/`jestTs` comes from `detectJestGlobalPackage()` (`configs/eslint-config/jest-global-package.js`, reads the nearest package.json). Jest repos import from `@jest/globals`, Vitest repos from `vitest`; a single hardcoded value gives false `jest/require-hook` errors on every top-level describe/hook in the other stack. `tests/jest-global-package.test.js` guards it.
 
 ## Testing
