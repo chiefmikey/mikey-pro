@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const rootDir = join(import.meta.dirname, '..');
 const coreConfigFile = join(rootDir, 'configs', 'eslint-config', 'index.js');
@@ -27,6 +27,13 @@ async function autofixText(code, filePath, configFile) {
 
   return results[0];
 }
+
+// Each config's first lint loads its plugins, which on a busy machine takes
+// longer than a test's limit. Load them once here, under the hook's limit.
+beforeAll(async () => {
+  await autofixText('export default 1;\n', 'test-fix.js', coreConfigFile);
+  await autofixText('export default 1;\n', 'test-fix.jsx', reactConfigFile);
+});
 
 describe('ESLint Auto-Fix — unicorn plugin', () => {
   it('should auto-fix unicorn/prefer-string-slice without crashing', async () => {
