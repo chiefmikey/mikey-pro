@@ -24,7 +24,6 @@
   "files": [
     "index.js",
     "flat.js",
-    "legacy.js",
     "README.md",
     "LICENSE"
   ],
@@ -72,10 +71,6 @@
     "./flat": {
       "import": "./flat.js",
       "require": "./flat.js"
-    },
-    "./legacy": {
-      "import": "./legacy.js",
-      "require": "./legacy.js"
     }
   }
 }
