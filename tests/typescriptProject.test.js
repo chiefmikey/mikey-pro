@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -29,27 +29,27 @@ const FLOATING_RULE = '@typescript-eslint/no-floating-promises';
 const UNRESOLVED_RULE = 'import-x/no-unresolved';
 const NESTED_GLOB = './*/**/tsconfig.json';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
-const angularPath = join(
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
+const angularPath = path.join(
   rootDir,
   'configs',
   'eslint-config-angular',
   'index.js',
 );
 const { detectTypescriptProject } = await import(
-  join(rootDir, 'configs', 'eslint-config', 'typescriptProject.js')
+  path.join(rootDir, 'configs', 'eslint-config', 'typescriptProject.js')
 );
 
 let base;
 
 // Writes `files` (path to text or JSON value) into a new directory under `base`.
 const project = (name, files) => {
-  const directory = join(base, name);
+  const directory = path.join(base, name);
   mkdirSync(directory, { recursive: true });
   for (const [relativePath, content] of Object.entries(files)) {
-    const filePath = join(directory, relativePath);
-    mkdirSync(dirname(filePath), { recursive: true });
+    const filePath = path.join(directory, relativePath);
+    mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(
       filePath,
       typeof content === 'string' ? content : JSON.stringify(content),
@@ -78,7 +78,7 @@ const linter = (directory, config) => {
     overrideConfigFile: true,
   });
   return async (relativePath) => {
-    const filePath = join(directory, relativePath);
+    const filePath = path.join(directory, relativePath);
     const [result] = await eslint.lintText(readFileSync(filePath, 'utf8'), {
       filePath,
     });
@@ -91,7 +91,7 @@ const ruleIds = (messages) => messages.map((message) => message.ruleId);
 
 beforeAll(() => {
   // realpath: macOS tmpdir is a symlink, TypeScript reports the real path
-  base = realpathSync(mkdtempSync(join(tmpdir(), 'typescript-project-')));
+  base = realpathSync(mkdtempSync(path.join(tmpdir(), 'typescript-project-')));
 });
 
 afterAll(() => {
@@ -209,12 +209,22 @@ describe('detectTypescriptProject', () => {
       'shared/tsconfig.json': included,
     });
 
-    expect(detectTypescriptProject(join(directory, 'app'))).toStrictEqual([
+    expect(detectTypescriptProject(path.join(directory, 'app'))).toStrictEqual([
       '../shared/tsconfig.json',
       NESTED_GLOB,
     ]);
   });
 });
+
+const floating = (from) =>
+  [
+    `import { load } from '${from}';`,
+    '',
+    'export const start = (): void => {',
+    '  load();',
+    '};',
+    '',
+  ].join('\n');
 
 describe('a Vite-style project through the shipped config', () => {
   const compilerOptions = {
@@ -226,15 +236,6 @@ describe('a Vite-style project through the shipped config', () => {
   };
   // A call of an async function that nobody waits for: only type information
   // can tell that `load()` returns a promise.
-  const floating = (from) =>
-    [
-      `import { load } from '${from}';`,
-      '',
-      'export const start = (): void => {',
-      '  load();',
-      '};',
-      '',
-    ].join('\n');
   const loadModule =
     'export const load = async (): Promise<number> => await Promise.resolve(1);\n';
   let directory;
@@ -253,11 +254,6 @@ describe('a Vite-style project through the shipped config', () => {
       'src/lib/load.ts': loadModule,
       'src/missing.ts': floating('@/lib/missing'),
       'tools/check.ts': floating('../src/lib/load'),
-      // A solution-style config below the root
-      'web/app/main.ts': floating('./load'),
-      'web/app/load.ts': loadModule,
-      'web/tsconfig.app.json': { compilerOptions, include: ['app'] },
-      'web/tsconfig.json': solution('./tsconfig.app.json'),
       'tsconfig.app.json': {
         compilerOptions: {
           ...compilerOptions,
@@ -273,6 +269,11 @@ describe('a Vite-style project through the shipped config', () => {
         include: ['vite.config.ts'],
       },
       'vite.config.ts': floating('./src/lib/load'),
+      'web/app/load.ts': loadModule,
+      // A solution-style config below the root
+      'web/app/main.ts': floating('./load'),
+      'web/tsconfig.app.json': { compilerOptions, include: ['app'] },
+      'web/tsconfig.json': solution('./tsconfig.app.json'),
     });
     config = await loadConfig(configPath, directory);
     // The import resolver also looks for tsconfig.json from process.cwd() while
@@ -361,17 +362,17 @@ describe('a Vite-style project through the shipped config', () => {
   });
 });
 
-describe('the Angular config', () => {
-  const angularProject = async (name, tsconfig) => {
-    const directory = project(name, {
-      'tsconfig.app.json': included,
-      'tsconfig.json': tsconfig,
-    });
-    const config = await loadConfig(angularPath, directory);
-    return config.find((entry) => entry.plugins?.['@angular-eslint'])
-      .languageOptions.parserOptions.project;
-  };
+const angularProject = async (name, tsconfig) => {
+  const directory = project(name, {
+    'tsconfig.app.json': included,
+    'tsconfig.json': tsconfig,
+  });
+  const config = await loadConfig(angularPath, directory);
+  return config.find((entry) => entry.plugins?.['@angular-eslint'])
+    .languageOptions.parserOptions.project;
+};
 
+describe('the Angular config', () => {
   it('lists the referenced configs of a solution-style root', async () => {
     await expect(
       angularProject('angular-solution', solution('./tsconfig.app.json')),
@@ -390,7 +391,9 @@ describe('published packages', () => {
     ['configs/package.json', 'eslint-config/typescriptProject.js'],
     ['configs/eslint-config/package.json', 'typescriptProject.js'],
   ])('%s ships the new module', (manifest, file) => {
-    const { files } = JSON.parse(readFileSync(join(rootDir, manifest), 'utf8'));
+    const { files } = JSON.parse(
+      readFileSync(path.join(rootDir, manifest), 'utf8'),
+    );
 
     expect(files).toContain(file);
   });

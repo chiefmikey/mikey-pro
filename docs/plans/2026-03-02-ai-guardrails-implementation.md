@@ -220,7 +220,7 @@ git commit -m "refactor: consolidate rules.js into base-config.js (single source
 
 Remove these from `configs/eslint-config/package.json` dependencies:
 
-```
+```text
 "@babel/core"
 "@babel/eslint-parser"
 "@babel/eslint-plugin"
@@ -273,7 +273,7 @@ Tighten limits and add rules that catch common AI agent mistakes.
 
 In `base-config.js`, change these values:
 
-```
+```text
 complexity: 15 → 12
 max-lines: 500 → 300
 max-depth: 4 → 3
@@ -690,11 +690,11 @@ When working in any project, check if @mikey-pro code quality configs are instal
 - Check for `@mikey-pro/eslint-config` in package.json devDependencies
 - If missing: `npm i -D @mikey-pro/eslint-config`
 - Check for `eslint.config.js` — if missing or not using mikey-pro, create one:
+
   ```js
   import config from '@mikey-pro/eslint-config';
   export default config;
   ```
-````
 
 - For React projects: use `@mikey-pro/eslint-config-react` instead
 - For Vue: `@mikey-pro/eslint-config-vue`
@@ -714,7 +714,6 @@ When working in any project, check if @mikey-pro code quality configs are instal
 - Never weaken or disable mikey-pro rules
 - If a rule blocks valid code, refactor the code to comply
 - Run linting as part of verification before claiming work is done
-
 ````
 
 **Step 2: No commit needed** (global config, not in repo)
@@ -724,6 +723,7 @@ When working in any project, check if @mikey-pro code quality configs are instal
 ## Task 8: Update Project CLAUDE.md and Docs
 
 **Files:**
+
 - Modify: `CLAUDE.md` (project root)
 - Modify: `docs/plans/2026-03-01-eslint-10-upgrade.md` (mark completed)
 
@@ -732,6 +732,7 @@ When working in any project, check if @mikey-pro code quality configs are instal
 Rewrite the project identity section to reflect AI agent guardrails. Update the architecture section to include ruff-config. Update the package list.
 
 Key changes:
+
 - "ESLint 9 style guide" → "ESLint 10 AI agent code quality guardrails"
 - Add `ruff-config/` to architecture diagram
 - Add Python commands (`ruff check`, `ruff format`)
@@ -741,6 +742,7 @@ Key changes:
 **Step 2: Mark ESLint 10 upgrade plan as completed**
 
 In `docs/plans/2026-03-01-eslint-10-upgrade.md`, change:
+
 - `_Status: IN PROGRESS_` → `_Status: COMPLETED_`
 - Add `_Completed: 2026-03-02_`
 
@@ -749,7 +751,7 @@ In `docs/plans/2026-03-01-eslint-10-upgrade.md`, change:
 ```bash
 git add CLAUDE.md docs/
 git commit -m "docs: update project identity to AI agent guardrails"
-````
+```
 
 ---
 

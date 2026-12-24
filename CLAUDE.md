@@ -19,7 +19,7 @@ Mikey Pro is an AI agent code quality guardrails suite — ESLint 10 flat config
 
 ## Architecture
 
-```
+```text
 configs/                  # Published packages (each has own package.json + node_modules)
   eslint-config/          # @mikey-pro/eslint-config — core ESLint 10 flat config (25+ plugins)
   eslint-config-react/    # @mikey-pro/eslint-config-react — extends core + React rules

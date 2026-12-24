@@ -1,16 +1,26 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
 import mikeyProConfig from '../configs/eslint-config/index.js';
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
+
+const lint = async (fileName, text) => {
+  const eslint = new ESLint({
+    cwd: rootDir,
+    overrideConfig: mikeyProConfig,
+    overrideConfigFile: true,
+  });
+  const [result] = await eslint.lintText(text, {
+    filePath: path.join(rootDir, 'sample', fileName),
+  });
+  return result.messages.map((message) => message.ruleId);
+};
 
 /**
  * Lints a clean and a messy sample of each file type through the SHIPPED
@@ -20,17 +30,6 @@ const testFilesDir = join(rootDir, 'test-files');
  * (fixed after 10.3.20). TypeScript needs a tsconfig: consumer-simulation.test.js.
  */
 describe('File Type Support', () => {
-  const lint = async (fileName, text) => {
-    const eslint = new ESLint({
-      cwd: rootDir,
-      overrideConfig: mikeyProConfig,
-      overrideConfigFile: true,
-    });
-    const [result] = await eslint.lintText(text, {
-      filePath: join(rootDir, 'sample', fileName),
-    });
-    return result.messages.map((message) => message.ruleId);
-  };
   const cleanHtml = [
     '<!doctype html>',
     '<html lang="en">',
@@ -76,7 +75,7 @@ describe('File Type Support', () => {
       overrideConfigFile: true,
     });
     const [result] = await eslint.lintText('a {\r\n  color:red\r\n}\r\n', {
-      filePath: join(rootDir, 'sample', 'sample.css'),
+      filePath: path.join(rootDir, 'sample', 'sample.css'),
     });
 
     expect(result.output).toBe('a {\n  color: red;\n}\n');
@@ -87,7 +86,7 @@ describe('File Type Support', () => {
 describe('Framework File Types', () => {
   describe('React JSX Files', () => {
     it('should lint .jsx files with React config', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-react',
@@ -103,7 +102,7 @@ describe('Framework File Types', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-react.jsx');
+      const testFile = path.join(testFilesDir, 'test-react.jsx');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -116,7 +115,7 @@ describe('Framework File Types', () => {
 
   describe('Vue Files', () => {
     it('should lint .vue files with Vue config', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-vue',
@@ -132,7 +131,7 @@ describe('Framework File Types', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-vue.vue');
+      const testFile = path.join(testFilesDir, 'test-vue.vue');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -145,7 +144,7 @@ describe('Framework File Types', () => {
 
   describe('Svelte Files', () => {
     it('should lint .svelte files with Svelte config', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-svelte',
@@ -161,7 +160,7 @@ describe('Framework File Types', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-svelte.svelte');
+      const testFile = path.join(testFilesDir, 'test-svelte.svelte');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -174,7 +173,7 @@ describe('Framework File Types', () => {
 
   describe('Angular TypeScript Files', () => {
     it('should lint Angular .ts files with Angular config', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-angular',
@@ -190,7 +189,7 @@ describe('Framework File Types', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-angular.ts');
+      const testFile = path.join(testFilesDir, 'test-angular.ts');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);

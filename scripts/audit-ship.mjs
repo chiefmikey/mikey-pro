@@ -143,7 +143,8 @@ const lintFolder = async (cwd, binary) => {
 // `fatal` counts files eslint could not parse at all. A null result means no
 // eslint; null counts mean a run wrote no report, and `error` says why.
 export const lintCounts = async (directory) => {
-  const runs = (await lintFolders(directory)).map((folder) => {
+  const folders = await lintFolders(directory);
+  const runs = folders.map((folder) => {
     const cwd = path.join(directory, folder);
     const own = eslintIn(cwd);
     return { binary: existsSync(own) ? own : eslintIn(directory), cwd };
@@ -364,7 +365,8 @@ const addWorktree = async (repo, tree, { branch, start }) => {
     return;
   }
   // The branch of an earlier sweep goes only when every commit on it landed.
-  if ((await git(repo, 'branch', '--list', branch)).trim() !== '') {
+  const existing = await git(repo, 'branch', '--list', branch);
+  if (existing.trim() !== '') {
     const pending = await git(repo, 'cherry', start, branch);
     if (/^\+/mu.test(pending)) {
       throw new Error(`${branch} holds commits that are not in ${start}`);
@@ -385,8 +387,10 @@ const addWorktree = async (repo, tree, { branch, start }) => {
 
 /** The default branch and the ref to build on; no remote means a local repo. */
 const startingPoint = async (repo) => {
-  if ((await git(repo, 'remote')).trim() === '') {
-    const base = (await git(repo, 'branch', '--show-current')).trim();
+  const remotes = await git(repo, 'remote');
+  if (remotes.trim() === '') {
+    const shown = await git(repo, 'branch', '--show-current');
+    const base = shown.trim();
     return { base, local: true, start: base };
   }
   await git(repo, 'fetch', '--quiet', 'origin');
@@ -404,7 +408,8 @@ const startingPoint = async (repo) => {
 // it.
 const mergeLocal = async (root, { base, repo }, { branch }) => {
   const checkout = path.join(root, repo);
-  const current = (await git(checkout, 'branch', '--show-current')).trim();
+  const shown = await git(checkout, 'branch', '--show-current');
+  const current = shown.trim();
   if (current !== base) {
     return { note: `checkout is on ${current}, not ${base}`, repo };
   }
@@ -525,7 +530,8 @@ const openPull = async (tree, name, branch) => {
 
 const openRepo = async ({ goal, out, outcome, urgent }) => {
   const tree = path.join(out, 'wt', slug(outcome.repo));
-  const remote = (await git(tree, 'remote', 'get-url', 'origin')).trim();
+  const url = await git(tree, 'remote', 'get-url', 'origin');
+  const remote = url.trim();
   const name = remote
     .replace(/\.git$/u, '')
     .split(/[/:]/u)
@@ -613,6 +619,18 @@ const readRecipes = async (out, flag) => {
   return file ? readJson(file) : {};
 };
 
+// The planned repos with something to fix, narrowed by --only and --skip.
+const selectPlans = (planned, values) => {
+  const only = values.only?.split(',');
+  const skip = values.skip?.split(',') ?? [];
+  return planned.filter(
+    (plan) =>
+      plan.lockfiles.length > 0 &&
+      (!only || only.includes(plan.repo)) &&
+      !skip.some((prefix) => plan.repo.startsWith(prefix)),
+  );
+};
+
 const main = async () => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -639,14 +657,8 @@ const main = async () => {
   }
   const out = path.resolve(values.plan);
   const goal = await readGoal(out, values.urgent);
-  const only = values.only?.split(',');
-  const skip = values.skip?.split(',') ?? [];
-  const plans = (await readJson(path.join(out, 'plan.json'))).filter(
-    (plan) =>
-      plan.lockfiles.length > 0 &&
-      (!only || only.includes(plan.repo)) &&
-      !skip.some((prefix) => plan.repo.startsWith(prefix)),
-  );
+  const planned = await readJson(path.join(out, 'plan.json'));
+  const plans = selectPlans(planned, values);
   const recipes = await readRecipes(out, values.recipes);
   const resultFile = (step, plan) =>
     path.join(out, 'results', `${step}-${slug(plan.repo)}.json`);

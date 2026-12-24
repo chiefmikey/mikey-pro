@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,8 +22,8 @@ import { parseForESLint } from '../configs/eslint-config/typescriptParser.js';
 let project;
 
 const write = (file, text) => {
-  mkdirSync(dirname(join(project, file)), { recursive: true });
-  writeFileSync(join(project, file), text);
+  mkdirSync(path.dirname(path.join(project, file)), { recursive: true });
+  writeFileSync(path.join(project, file), text);
 };
 
 const linter = () =>
@@ -51,7 +51,7 @@ const rulesFor = async (file, text) => {
 };
 
 beforeAll(() => {
-  project = realpathSync(mkdtempSync(join(tmpdir(), 'mikey-pro-alarms-')));
+  project = realpathSync(mkdtempSync(path.join(tmpdir(), 'mikey-pro-alarms-')));
   write(
     'package.json',
     JSON.stringify({
@@ -210,7 +210,7 @@ describe('TypeScript files outside the tsconfig include', () => {
   it('lints the given text rather than the copy on disk', async () => {
     write('test/unsaved.ts', 'export {};\n');
     const [result] = await linter().lintText(floating, {
-      filePath: join(project, 'test/unsaved.ts'),
+      filePath: path.join(project, 'test/unsaved.ts'),
     });
 
     expect(result.messages.map((message) => message.ruleId)).toContain(
@@ -223,11 +223,13 @@ describe('TypeScript files outside the tsconfig include', () => {
       const code = "import './../src/shared.js';\n";
       write(file, code);
       const { services } = parseForESLint(code, {
-        filePath: join(project, file),
+        filePath: path.join(project, file),
         project: true,
         tsconfigRootDir: project,
       });
-      return services.program.getSourceFile(join(project, 'src/shared.ts'));
+      return services.program.getSourceFile(
+        path.join(project, 'src/shared.ts'),
+      );
     };
     write('src/shared.ts', 'export const shared = 1;\n');
 
@@ -256,7 +258,7 @@ describe('TypeScript files outside the tsconfig include', () => {
     write('test/helper.ts', 'export const help = (): void => {};\n');
     await linter().lintText(
       'export const help = async (): Promise<void> => {};\n',
-      { filePath: join(project, 'test/helper.ts') },
+      { filePath: path.join(project, 'test/helper.ts') },
     );
 
     await expect(

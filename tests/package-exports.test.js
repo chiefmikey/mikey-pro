@@ -25,7 +25,7 @@ const entryPoints = packageDirectories.flatMap((directory) => {
   );
   const targets = targetsOf(manifest.exports ?? manifest.main ?? {});
   return [...new Set(targets)]
-    .filter((target) => /\.[cm]?js$/.test(target) && !target.includes('*'))
+    .filter((target) => /\.[cm]?js$/u.test(target) && !target.includes('*'))
     .map((target) => [manifest.name, target, path.join(directory, target)]);
 });
 

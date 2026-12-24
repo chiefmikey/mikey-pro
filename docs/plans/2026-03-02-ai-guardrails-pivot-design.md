@@ -9,7 +9,7 @@ Pivot @mikey-pro from a personal style guide into AI agent guardrails — a tool
 
 ## Architecture
 
-```
+```text
 configs/
   eslint-config/          # @mikey-pro/eslint-config (npm) — core JS/TS
   eslint-config-react/    # @mikey-pro/eslint-config-react (npm)

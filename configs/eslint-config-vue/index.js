@@ -1,7 +1,7 @@
 // Modern Vue ESLint configuration for Mikey Pro
+import vue from 'eslint-plugin-vue';
 import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
-import vue from 'eslint-plugin-vue';
 import vueParser from 'vue-eslint-parser';
 
 // Vue-specific configuration

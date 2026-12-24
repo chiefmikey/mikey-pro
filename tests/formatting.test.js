@@ -1,24 +1,23 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
+import prettierConfigModule from '@mikey-pro/prettier-config';
 import { ESLint } from 'eslint';
 import { format } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
-import prettierConfigModule from '@mikey-pro/prettier-config';
 import mikeyProConfig from '../configs/eslint-config/index.js';
+
 const prettierConfig = prettierConfigModule.default || prettierConfigModule;
 
-const __filename = import.meta.filename;
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 
 describe('Prettier Formatting', () => {
   it('should format JavaScript files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.js');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.js');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'babel',
@@ -29,8 +28,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format TypeScript files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.ts');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.ts');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'typescript',
@@ -41,8 +40,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format JSON files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.json');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.json');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'json',
@@ -53,8 +52,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format CSS files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.css');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.css');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'css',
@@ -65,8 +64,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format SCSS files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.scss');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.scss');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'scss',
@@ -77,8 +76,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format Markdown files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.md');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.md');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'markdown',
@@ -89,8 +88,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format YAML files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.yaml');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.yaml');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'yaml',
@@ -101,8 +100,8 @@ describe('Prettier Formatting', () => {
   });
 
   it('should format HTML files without errors', async () => {
-    const testFile = join(testFilesDir, 'test.html');
-    const content = readFileSync(testFile, 'utf-8');
+    const testFile = path.join(testFilesDir, 'test.html');
+    const content = readFileSync(testFile, 'utf8');
     const formatted = await format(content, {
       ...prettierConfig,
       parser: 'html',
@@ -133,16 +132,16 @@ describe('Prettier Formatting', () => {
  *
  * If a new file extension is added to the base `files` glob, add it here too.
  */
-describe('prettier/prettier parser resolution', () => {
-  // Bypass the repo's own eslint.config.js — it ignores test-files/ because most
-  // fixtures there are intentionally invalid.
-  const createLinter = () =>
-    new ESLint({
-      baseConfig: mikeyProConfig,
-      cwd: rootDir,
-      overrideConfigFile: true,
-    });
+// Bypass the repo's own eslint.config.js — it ignores test-files/ because most
+// fixtures there are intentionally invalid.
+const createLinter = () =>
+  new ESLint({
+    baseConfig: mikeyProConfig,
+    cwd: rootDir,
+    overrideConfigFile: true,
+  });
 
+describe('prettier/prettier parser resolution', () => {
   it.each([
     ['src/example.ts', 'typescript'],
     ['src/example.tsx', 'typescript'],
@@ -154,7 +153,7 @@ describe('prettier/prettier parser resolution', () => {
     ['src/example.scss', 'scss'],
   ])('resolves %s to the %s parser', async (file, expectedParser) => {
     const config = await createLinter().calculateConfigForFile(
-      join(rootDir, file),
+      path.join(rootDir, file),
     );
 
     expect(config.rules['prettier/prettier'][1].parser).toBe(expectedParser);

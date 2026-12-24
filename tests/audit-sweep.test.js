@@ -45,6 +45,13 @@ const report = {
   },
 };
 
+const run = (cwd, ...arguments_) =>
+  execFileSync(
+    'git',
+    ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...arguments_],
+    { cwd, stdio: 'pipe' },
+  );
+
 describe('summarizeAudit', () => {
   it('reports the source advisory and the declared dependency behind it', () => {
     expect(summarizeAudit(report, lock)).toStrictEqual([
@@ -83,7 +90,7 @@ describe('upgradeSpecs', () => {
       () => '10.3.20',
     );
 
-    expect(specs.sort()).toStrictEqual([
+    expect(specs.toSorted()).toStrictEqual([
       '@mikey-pro/eslint-config@^10.3.20',
       '@mikey-pro/prettier-config@^10.3.20',
       '@vitest/coverage-v8@^5.1.2',
@@ -125,13 +132,6 @@ describe('sweep', () => {
   let root;
 
   const sweepWithReport = () => sweep({ audit: async () => report, root });
-
-  const run = (cwd, ...arguments_) =>
-    execFileSync(
-      'git',
-      ['-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...arguments_],
-      { cwd, stdio: 'pipe' },
-    );
 
   beforeAll(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'audit-sweep-test-'));
