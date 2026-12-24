@@ -12,6 +12,7 @@ import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import mikeyProConfig from '../configs/eslint-config/index.js';
+import { parseForESLint } from '../configs/eslint-config/typescriptParser.js';
 
 /**
  * The false alarms a re-lint of 41 repositories found on 10.3.21, each beside
@@ -152,6 +153,21 @@ describe('GitHub flavoured Markdown', () => {
     await expect(rulesFor('notes.md', text)).resolves.not.toContain(rule);
   });
 
+  it('does not read YAML frontmatter as label references', async () => {
+    await expect(
+      rulesFor('rule.md', '---\nenforced_by: [lint]\n---\n\n# T\n'),
+    ).resolves.not.toContain(rule);
+  });
+
+  it('still reports a label with no definition after frontmatter', async () => {
+    await expect(
+      rulesFor(
+        'rule.md',
+        '---\nname: a\n---\n\n# T\n\nSee [the guide][missing].\n',
+      ),
+    ).resolves.toContain(rule);
+  });
+
   it('still reports a label with no definition', async () => {
     await expect(
       rulesFor('notes.md', '# T\n\nSee [the guide][missing].\n'),
@@ -200,6 +216,55 @@ describe('TypeScript files outside the tsconfig include', () => {
     expect(result.messages.map((message) => message.ruleId)).toContain(
       '@typescript-eslint/no-floating-promises',
     );
+  });
+
+  it('reuses parsed sources from one file to the next', () => {
+    const sourceOfShared = (file) => {
+      const code = "import './../src/shared.js';\n";
+      write(file, code);
+      const { services } = parseForESLint(code, {
+        filePath: join(project, file),
+        project: true,
+        tsconfigRootDir: project,
+      });
+      return services.program.getSourceFile(join(project, 'src/shared.ts'));
+    };
+    write('src/shared.ts', 'export const shared = 1;\n');
+
+    const first = sourceOfShared('test/first.ts');
+
+    expect(first).toBeDefined();
+    expect(sourceOfShared('test/second.ts')).toBe(first);
+  });
+
+  it('notices an imported file that changes between lints', async () => {
+    const rule = '@typescript-eslint/no-floating-promises';
+    const caller = "import { run } from '../src/run.js';\n\nrun();\n";
+    write('src/run.ts', 'export const run = async (): Promise<void> => {};\n');
+
+    await expect(rulesFor('test/caller.ts', caller)).resolves.toContain(rule);
+
+    write('src/run.ts', 'export const run = (): void => {};\n');
+
+    await expect(rulesFor('test/caller.ts', caller)).resolves.not.toContain(
+      rule,
+    );
+  });
+
+  it('gives an importer the disk copy, not unsaved text', async () => {
+    const rule = '@typescript-eslint/no-floating-promises';
+    write('test/helper.ts', 'export const help = (): void => {};\n');
+    await linter().lintText(
+      'export const help = async (): Promise<void> => {};\n',
+      { filePath: join(project, 'test/helper.ts') },
+    );
+
+    await expect(
+      rulesFor(
+        'test/user.ts',
+        "import { help } from './helper.js';\n\nhelp();\n",
+      ),
+    ).resolves.not.toContain(rule);
   });
 
   it('still reports a syntax error there', async () => {

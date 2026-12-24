@@ -363,6 +363,8 @@ export const md = {
   // GFM, what GitHub renders: commonmark reads a `- [x]` task list item and
   // text across table cells as label references.
   language: 'markdown/gfm',
+  // Else `enforced_by: [lint]` in YAML frontmatter is a label reference.
+  languageOptions: { frontmatter: 'yaml' },
   rules: {
     'markdown/fenced-code-language': 'error',
     'markdown/heading-increment': 'error',
