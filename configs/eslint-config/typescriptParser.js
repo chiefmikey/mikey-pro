@@ -1,0 +1,121 @@
+// @typescript-eslint/parser, plus type information for files that no tsconfig
+// includes (vitest.config.ts, test/ or e2e/ beside `include: ["src"]`).
+//
+// `parserOptions.project: true` turns each of those into a fatal parsing error,
+// so nothing in the file gets linted. Such a file is parsed again with its own
+// TypeScript program, built from the nearest tsconfig's compiler options, so
+// every type-aware rule still runs on it. Those programs share what they can:
+// per tsconfig, the parsed sources and the previous program.
+
+import path from 'node:path';
+
+import {
+  parseForESLint as typescriptEslintParser_parseForESLint,
+  version,
+} from '@typescript-eslint/parser';
+import ts from 'typescript';
+
+// The parser's two wordings (one tsconfig, several tsconfigs).
+const NOT_INCLUDED =
+  /(?:that TSConfig does not include this file|none of those TSConfigs include this file)/u;
+
+const compilerSettings = (filePath) => {
+  const configFile = ts.findConfigFile(
+    path.dirname(filePath),
+    ts.sys.fileExists,
+  );
+  const { config } = ts.readConfigFile(configFile, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(
+    config,
+    ts.sys,
+    path.dirname(configFile),
+    undefined,
+    configFile,
+  );
+  return {
+    configFile,
+    // Ambient declarations (`declare global`, `*.svg` modules) still apply.
+    declarations: parsed.fileNames.filter((name) =>
+      /\.d\.[cm]?ts$/u.test(name),
+    ),
+    options: { ...parsed.options, noEmit: true },
+  };
+};
+
+// Per tsconfig path: `{ key, sources, program }`.
+const caches = new Map();
+
+const cacheFor = (configFile, options) => {
+  // Other compiler options can parse the same text differently.
+  const key = JSON.stringify(options);
+  let cache = caches.get(configFile);
+  if (cache?.key !== key) {
+    cache = { key, sources: new Map() };
+    caches.set(configFile, cache);
+  }
+  return cache;
+};
+
+// A file's disk state, so an editor session never reuses a stale parse.
+const stampOf = (name) =>
+  `${ts.sys.getModifiedTime(name)?.getTime()}:${ts.sys.getFileSize(name)}`;
+
+const programFor = (filePath, code) => {
+  const { configFile, declarations, options } = compilerSettings(filePath);
+  const cache = cacheFor(configFile, options);
+  const host = ts.createCompilerHost(options, true);
+  const readSource = host.getSourceFile.bind(host);
+  const isLinted = (name) => path.resolve(name) === filePath;
+  host.getSourceFile = (name, languageVersion, ...rest) => {
+    // The text ESLint is linting, which differs from disk in editors and
+    // --fix. Never cached: importers get the disk copy.
+    if (isLinted(name)) {
+      return ts.createSourceFile(name, code, languageVersion, true);
+    }
+    const [, shouldCreate] = rest;
+    const id = `${name}:${languageVersion.impliedNodeFormat}`;
+    const stamp = stampOf(name);
+    const cached = cache.sources.get(id);
+    if (!shouldCreate && cached && cached.stamp === stamp) {
+      return cached.sourceFile;
+    }
+    const sourceFile = readSource(name, languageVersion, ...rest);
+    cache.sources.set(id, { sourceFile, stamp });
+    return sourceFile;
+  };
+  cache.program = ts.createProgram({
+    host,
+    oldProgram: cache.program,
+    options,
+    rootNames: [filePath, ...declarations],
+  });
+  return cache.program;
+};
+
+export const parseForESLint = (code, parserOptions) => {
+  try {
+    return typescriptEslintParser_parseForESLint(code, parserOptions);
+  } catch (error) {
+    if (!NOT_INCLUDED.test(error.message)) {
+      throw error;
+    }
+    const filePath = path.resolve(
+      parserOptions.tsconfigRootDir ?? process.cwd(),
+      parserOptions.filePath,
+    );
+    return typescriptEslintParser_parseForESLint(code, {
+      ...parserOptions,
+      filePath,
+      programs: [programFor(filePath, code)],
+      project: false,
+    });
+  }
+};
+
+export const typescriptParser = {
+  meta: {
+    name: 'mikey-pro/typescript-parser',
+    version,
+  },
+  parseForESLint,
+};

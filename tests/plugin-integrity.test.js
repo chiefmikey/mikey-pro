@@ -158,8 +158,8 @@ describe('Config Structure', () => {
     const { baseOverrides } = await import(
       join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
-    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig
-    expect(baseOverrides.length).toBe(15);
+    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts
+    expect(baseOverrides.length).toBe(17);
   });
 });
 

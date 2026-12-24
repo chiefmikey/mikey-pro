@@ -440,9 +440,10 @@ describe('jest rules with the shipped flat config', () => {
         .map((message) => message.message);
 
       expect(fatal(messages)).toStrictEqual([]);
-      expect(undefinedNames).toStrictEqual([
-        "'notDefinedAnywhere' is not defined.",
-      ]);
+      // TypeScript files leave undefined names to `tsc` (`no-undef` is off).
+      expect(undefinedNames).toStrictEqual(
+        extension === 'ts' ? [] : ["'notDefinedAnywhere' is not defined."],
+      );
     },
   );
 

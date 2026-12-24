@@ -2,7 +2,6 @@
 import html from '@html-eslint/eslint-plugin';
 import htmlParser from '@html-eslint/parser';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
-import tsParser from '@typescript-eslint/parser';
 import cypress from 'eslint-plugin-cypress';
 import importX from 'eslint-plugin-import-x';
 import jest from 'eslint-plugin-jest';
@@ -35,6 +34,7 @@ import {
   testingLibraryRules,
   testingLibrarySettings,
 } from './testRules.js';
+import { typescriptParser } from './typescriptParser.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
 const jsoncParser = {
@@ -67,7 +67,7 @@ export const ts = {
   files: ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'],
   languageOptions: {
     ecmaVersion: 'latest',
-    parser: tsParser,
+    parser: typescriptParser,
     parserOptions: {
       ecmaFeatures: { jsx: true },
       extraFileExtensions: ['.vue', '.svelte'],
@@ -249,6 +249,10 @@ export const ts = {
     '@typescript-eslint/switch-exhaustiveness-check': 'error',
     '@typescript-eslint/unbound-method': 'off',
     '@typescript-eslint/use-unknown-in-catch-callback-variable': 'off',
+    // TypeScript reports undefined names itself, and core `no-undef` does not
+    // see type namespaces (`NodeJS.Timeout`); typescript-eslint says to turn it
+    // off for TypeScript files. JavaScript files keep it.
+    'no-undef': 'off',
     // Override base config's babel parser for TypeScript files
     'prettier/prettier': [
       'warn',
@@ -356,7 +360,11 @@ export const toml = {
 // Markdown files — uses @eslint/markdown language plugin
 export const md = {
   files: ['**/*.md'],
-  language: 'markdown/commonmark',
+  // GFM, what GitHub renders: commonmark reads a `- [x]` task list item and
+  // text across table cells as label references.
+  language: 'markdown/gfm',
+  // Else `enforced_by: [lint]` in YAML frontmatter is a label reference.
+  languageOptions: { frontmatter: 'yaml' },
   rules: {
     'markdown/fenced-code-language': 'error',
     'markdown/heading-increment': 'error',
@@ -515,7 +523,7 @@ const makeJestTs = (settings, scope = '') => {
     files: JEST_TS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
     languageOptions: {
       globals: testGlobals,
-      parser: tsParser,
+      parser: typescriptParser,
       // Preserve the `ts` override's JSX + type-aware parserOptions (overrides.js:20-29).
       // Flat config merges languageOptions per matching block in array order; this
       // block matches after `ts`, and without an explicit parserOptions here a naive
@@ -581,6 +589,31 @@ export const cypressConfig = {
   },
 };
 
+// `compat/compat` checks code against the browsers it ships to, so it says
+// nothing useful about code only Node runs (`new URL()` "not supported in
+// op_mini all"). Keep these to paths that cannot be browser bundles.
+const CODE_EXTENSIONS = '{js,jsx,mjs,cjs,ts,tsx,mts,cts}';
+export const compatNodeCode = {
+  files: [
+    `**/server/**/*.${CODE_EXTENSIONS}`,
+    `**/apps/api/**/*.${CODE_EXTENSIONS}`,
+    `**/*.{test,spec,config}.${CODE_EXTENSIONS}`,
+    `**/{test,tests,__tests__,__mocks__,e2e}/**/*.${CODE_EXTENSIONS}`,
+  ],
+  rules: {
+    'compat/compat': 'off',
+  },
+};
+// `scripts/` holds Node tooling, except under a web root, where it is the
+// page's own JavaScript.
+export const compatNodeScripts = {
+  files: [`**/scripts/**/*.${CODE_EXTENSIONS}`],
+  ignores: ['**/{src,public,static,assets}/**'],
+  rules: {
+    'compat/compat': 'off',
+  },
+};
+
 // Export all overrides
 export const baseOverrides = [
   ts,
@@ -599,4 +632,6 @@ export const baseOverrides = [
   jestTs,
   ...workspaceJestOverrides,
   cypressConfig,
+  compatNodeCode,
+  compatNodeScripts,
 ];

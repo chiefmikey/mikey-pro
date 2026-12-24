@@ -145,6 +145,13 @@ export const baseConfig = {
           '**/jest.config.*',
           '**/playwright.config.*',
           '**/cypress.config.*',
+          // Lint, format and build tool configs: they run at development or
+          // build time, never in the shipped package. Named one by one, so a
+          // runtime module such as `src/app.config.ts` is still checked.
+          '**/{eslint,prettier,stylelint,postcss,babel,tailwind,svelte,commitlint,lint-staged}.config.{js,mjs,cjs,ts,mts,cts}',
+          '**/{webpack,rollup,esbuild,tsup,tsdown}.config.{js,mjs,cjs,ts,mts,cts}',
+          '**/webpack.*.config.{js,mjs,cjs,ts,mts,cts}',
+          '**/esbuild.{mjs,cjs}',
         ],
       },
     ],
