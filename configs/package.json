@@ -115,6 +115,14 @@
       "import": "./eslint-config/flat.js",
       "require": "./eslint-config/flat.js"
     },
+    "./eslint/typescriptParser": {
+      "import": "./eslint-config/typescriptParser.js",
+      "require": "./eslint-config/typescriptParser.js"
+    },
+    "./eslint/typescriptParser.js": {
+      "import": "./eslint-config/typescriptParser.js",
+      "require": "./eslint-config/typescriptParser.js"
+    },
     "./eslint/typescriptProject": {
       "import": "./eslint-config/typescriptProject.js",
       "require": "./eslint-config/typescriptProject.js"
