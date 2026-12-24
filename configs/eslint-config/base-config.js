@@ -27,6 +27,26 @@ import unicorn from 'eslint-plugin-unicorn';
 import yml from 'eslint-plugin-yml';
 import globals from 'globals';
 
+// `*.spec.ts` is Playwright's naming too, and a jest rule has nothing true to say
+// about Playwright's `test` and `expect` (the padding rules do not even look at
+// where they come from). Each jest rule skips a file that imports Playwright.
+// Wrapped in place, so `jest` stays the object a consumer's own config registers.
+const PLAYWRIGHT_MODULES = new Set(['@playwright/test', 'playwright/test']);
+const importsPlaywright = ({ sourceCode }) =>
+  sourceCode.ast.body.some(
+    (node) =>
+      node.type === 'ImportDeclaration' &&
+      node.importKind !== 'type' &&
+      PLAYWRIGHT_MODULES.has(node.source.value),
+  );
+for (const [name, rule] of Object.entries(jest.rules)) {
+  jest.rules[name] = {
+    ...rule,
+    create: (context) =>
+      importsPlaywright(context) ? {} : rule.create(context),
+  };
+}
+
 // Global plugin registration — available to all config objects
 // No `files` restriction so plugins are accessible everywhere
 export const globalPlugins = {
