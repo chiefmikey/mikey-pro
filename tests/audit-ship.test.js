@@ -448,6 +448,67 @@ describe('lint across folders', () => {
   });
 });
 
+describe('what a lint measure counts', () => {
+  let directory;
+
+  const file = async (name, content) => {
+    await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
+    await writeFile(path.join(directory, name), content);
+  };
+
+  beforeEach(async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), 'ship-counts-'));
+    initRepo(directory);
+    await file(
+      'eslint.config.mjs',
+      "export default [{ rules: { 'no-var': 'error' } }];\n",
+    );
+    await file('.gitignore', 'dist/\nnode_modules/\n');
+    await file('index.js', 'var a = 1;\n');
+    commitAll(directory);
+    await mkdir(path.join(directory, 'node_modules/.bin'), { recursive: true });
+    await symlink(eslint, path.join(directory, 'node_modules/.bin/eslint'));
+  });
+
+  afterEach(async () => {
+    await rm(directory, { force: true, recursive: true });
+  });
+
+  // A repo with no CI builds during the first measure, so the second one would
+  // otherwise count the built output as new errors.
+  it('leaves out built output and anything else git does not track', async () => {
+    await file('dist/bundle.js', 'var b = 1;\n');
+    await file('generated.js', 'var c = 1;\n');
+
+    await expect(lintCounts(directory)).resolves.toStrictEqual({
+      code: 1,
+      errors: 1,
+      fatal: 0,
+      rules: { 'no-var': 1 },
+    });
+  });
+
+  // eslint's own `json` report embeds every linted file's source
+  it('asks for a report without file sources', async () => {
+    const binary = path.join(directory, 'node_modules/.bin/eslint');
+    const kept = path.join(directory, 'node_modules/report.json');
+    await rm(binary);
+    await writeBin(binary, [
+      "const { spawnSync } = require('node:child_process');",
+      "const fs = require('node:fs');",
+      'const args = process.argv.slice(2);',
+      `spawnSync(process.execPath, [${JSON.stringify(eslint)}, ...args]);`,
+      "const out = args[args.indexOf('--output-file') + 1];",
+      `fs.copyFileSync(out, ${JSON.stringify(kept)});`,
+    ]);
+    await lintCounts(directory);
+    const report = await readJson(kept);
+
+    expect(report).toHaveLength(2);
+    expect(report.every((entry) => !('source' in entry))).toBe(true);
+  });
+});
+
 describe('lint by rule', () => {
   let directory;
 

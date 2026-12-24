@@ -25,7 +25,14 @@
 // A repo with a result file under DIR/results is not done again.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
@@ -38,6 +45,7 @@ import { compare, lockedVersions } from './pickup-sweep.mjs';
 const run = promisify(execFile);
 const MINUTE = 60_000;
 const CLEARED = new Set(['clean', 'refresh', 'upgrade', 'recipe']);
+const FORMATTER = path.join(import.meta.dirname, 'lint-counts-formatter.mjs');
 const ESLINT_CONFIG = /^eslint\.config\.[cm]?[jt]s$/u;
 
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
@@ -127,7 +135,7 @@ const lintFolder = async (cwd, binary) => {
   const { code, output } = await attempt(cwd, binary, [
     '.',
     '--format',
-    'json',
+    FORMATTER,
     '--output-file',
     report,
   ]);
@@ -138,6 +146,29 @@ const lintFolder = async (cwd, binary) => {
   const results = await readJson(report);
   await rm(report);
   return { code, results };
+};
+
+// Whether git tracks each file. What a build writes is linted like any other file
+// but is not in the clean checkout CI lints, and it appears between the two
+// measures. Outside a git checkout everything counts.
+const trackedFilter = async (directory) => {
+  const { code, stdout } = await attempt(directory, 'git', [
+    'ls-files',
+    '--others',
+    '--directory',
+    '-z',
+  ]);
+  const untracked = code === 0 ? stdout.split('\0').filter(Boolean) : [];
+  const root = await realpath(directory);
+  return ({ filePath }) => {
+    if (!filePath) {
+      return true;
+    }
+    const name = path.relative(root, filePath).split(path.sep).join('/');
+    return !untracked.some((entry) =>
+      entry.endsWith('/') ? name.startsWith(entry) : name === entry,
+    );
+  };
 };
 
 // `fatal` counts files eslint could not parse at all. A null result means no
@@ -162,12 +193,13 @@ export const lintCounts = async (directory) => {
     code = Math.max(code, linted.code);
     results.push(...linted.results);
   }
-  const total = (key) => results.reduce((sum, file) => sum + file[key], 0);
+  const counted = results.filter(await trackedFilter(directory));
+  const total = (key) => counted.reduce((sum, file) => sum + file[key], 0);
   return {
     code,
     errors: total('errorCount'),
     fatal: total('fatalErrorCount'),
-    rules: byRule(results),
+    rules: byRule(counted),
   };
 };
 
