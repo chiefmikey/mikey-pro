@@ -15,15 +15,13 @@ import {
 } from '@typescript-eslint/parser';
 import ts from 'typescript';
 
-// The parser's two wordings (one tsconfig, several tsconfigs).
-const NOT_INCLUDED =
-  /(?:that TSConfig does not include this file|none of those TSConfigs include this file)/u;
+import { projectsOf } from './typescriptProject.js';
 
-const compilerSettings = (filePath) => {
-  const configFile = ts.findConfigFile(
-    path.dirname(filePath),
-    ts.sys.fileExists,
-  );
+// The parser's three wordings (one tsconfig, several, one with references).
+const NOT_INCLUDED =
+  /(?:that TSConfig does not include this file|none of those TSConfigs include this file|uses project "references" and doesn't include)/u;
+
+const parseConfig = (configFile) => {
   const { config } = ts.readConfigFile(configFile, ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(
     config,
@@ -32,6 +30,19 @@ const compilerSettings = (filePath) => {
     undefined,
     configFile,
   );
+  return { configFile, parsed };
+};
+
+// A solution-style tsconfig has no compiler options of its own, so take those of
+// the referenced config that includes the file, else of the first one.
+const compilerSettings = (filePath) => {
+  const configs = projectsOf(
+    ts.findConfigFile(path.dirname(filePath), ts.sys.fileExists),
+  ).map(parseConfig);
+  const { configFile, parsed } =
+    configs.find((entry) =>
+      entry.parsed.fileNames.some((name) => path.resolve(name) === filePath),
+    ) ?? configs[0];
   return {
     configFile,
     // Ambient declarations (`declare global`, `*.svg` modules) still apply.

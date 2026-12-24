@@ -62,6 +62,7 @@
     "stylesheetParser.js",
     "testRules.js",
     "typescriptParser.js",
+    "typescriptProject.js",
     "README.md",
     "LICENSE",
     "index.d.ts"

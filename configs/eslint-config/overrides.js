@@ -35,6 +35,7 @@ import {
   testingLibrarySettings,
 } from './testRules.js';
 import { typescriptParser } from './typescriptParser.js';
+import { typescriptProject } from './typescriptProject.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
 const jsoncParser = {
@@ -71,7 +72,7 @@ export const ts = {
     parserOptions: {
       ecmaFeatures: { jsx: true },
       extraFileExtensions: ['.vue', '.svelte'],
-      project: true,
+      project: typescriptProject,
       tsconfigRootDir: process.cwd(),
     },
     sourceType: 'module',
@@ -372,7 +373,13 @@ export const md = {
     'markdown/no-empty-links': 'error',
     'markdown/no-html': 'off',
     'markdown/no-invalid-label-refs': 'error',
-    'markdown/no-missing-label-refs': 'error',
+    // GitHub alerts (`> [!NOTE]`) look like link labels too
+    'markdown/no-missing-label-refs': [
+      'error',
+      {
+        allowLabels: ['!CAUTION', '!IMPORTANT', '!NOTE', '!TIP', '!WARNING'],
+      },
+    ],
   },
 };
 
@@ -533,7 +540,7 @@ const makeJestTs = (settings, scope = '') => {
       parserOptions: {
         ecmaFeatures: { jsx: true },
         extraFileExtensions: ['.vue', '.svelte'],
-        project: true,
+        project: typescriptProject,
         tsconfigRootDir: process.cwd(),
       },
     },

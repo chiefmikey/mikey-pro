@@ -53,6 +53,8 @@ const config = {
     'property-no-vendor-prefix': true,
     'scss/at-extend-no-missing-placeholder': true,
     'scss/no-duplicate-mixins': true,
+    // Prettier wraps a long calc() right after the operator
+    'scss/operator-no-newline-after': null,
     'scss/selector-no-redundant-nesting-selector': true,
     'selector-class-pattern': '^[a-z][a-zA-Z0-9-]*$',
     'selector-max-compound-selectors': 4,
