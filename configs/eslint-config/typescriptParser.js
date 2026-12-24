@@ -7,15 +7,24 @@
 // every type-aware rule still runs on it. Those programs share what they can:
 // per tsconfig, the parsed sources and the previous program.
 
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
   parseForESLint as typescriptEslintParser_parseForESLint,
   version,
 } from '@typescript-eslint/parser';
-import ts from 'typescript';
 
 import { projectsOf } from './typescriptProject.js';
+
+// The rules read the program with the `typescript` the parser resolves, so build
+// it with that one. This package's own dependency can be another major (a
+// project on TypeScript 6 beside a nested 5.9), which crashes rules or has them
+// report things that are not there.
+const require = createRequire(import.meta.url);
+const ts = createRequire(require.resolve('@typescript-eslint/parser'))(
+  'typescript',
+);
 
 // The parser's three wordings (one tsconfig, several, one with references).
 const NOT_INCLUDED =
