@@ -156,7 +156,8 @@ const lintFolder = async (cwd, binary) => {
     const error = timedOut
       ? 'eslint ran out of time'
       : lintFailure(output) || `eslint exited ${code}`;
-    return { code, error, errors: null, fatal: null, timedOut };
+    const failed = { code, error, errors: null, fatal: null };
+    return timedOut ? { ...failed, timedOut } : failed;
   }
   const results = await readJson(report);
   await rm(report);

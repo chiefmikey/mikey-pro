@@ -50,9 +50,9 @@ const baseConfigDir = path.join(rootDir, 'configs', 'eslint-config');
 const reactConfigDir = path.join(rootDir, 'configs', 'eslint-config-react');
 const mikeyProConfigDir = path.join(rootDir, 'configs');
 
-// Use a longer timeout for beforeAll hooks since npm install is slow.
-// Passed as the second argument to beforeAll().
-const HOOK_TIMEOUT = 120_000; // 2 minutes per suite
+// A limit for a hung install, well past the slowest one measured (6 minutes, on
+// a machine with a load average in the hundreds). Passed to beforeAll().
+const HOOK_TIMEOUT = 900_000;
 
 // ---------------------------------------------------------------------------
 // Helpers
