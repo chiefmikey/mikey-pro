@@ -6,7 +6,17 @@ import {
   toolOutputIgnores,
 } from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
+import { typescriptParser } from 'mikey-pro/eslint/typescriptParser.js';
 import vueParser from 'vue-eslint-parser';
+
+// `lang="ts"` allows no JSX, where `<T>(value: T)` is a generic and not a tag
+const typescriptScriptParser = {
+  parseForESLint: (code, options) =>
+    typescriptParser.parseForESLint(code, {
+      ...options,
+      ecmaFeatures: { ...options.ecmaFeatures, jsx: false },
+    }),
+};
 
 // Vue-specific configuration
 const vueConfig = {
@@ -18,6 +28,13 @@ const vueConfig = {
         jsx: true,
       },
       ecmaVersion: 'latest',
+      // The script block of a `lang="ts"` component; plain ones keep the
+      // default parser
+      parser: {
+        ts: typescriptScriptParser,
+        tsx: typescriptParser,
+        typescript: typescriptScriptParser,
+      },
       sourceType: 'module',
     },
   },
