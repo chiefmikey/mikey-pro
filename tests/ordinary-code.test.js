@@ -99,7 +99,9 @@ export const { name } = options;
   ])(
     'ignores tool output in %s too',
     async (entry) => {
-      const { default: framework } = await import(`../configs/${entry}`);
+      const { default: framework } = await import(
+        /* @vite-ignore */ `../configs/${entry}`
+      );
       const linter = new ESLint({
         overrideConfig: framework,
         overrideConfigFile: true,
