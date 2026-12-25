@@ -14,6 +14,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import mikeyProConfig from '../configs/eslint-config/index.js';
 import { parseForESLint } from '../configs/eslint-config/typescriptParser.js';
 
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
 /**
  * The false alarms a re-lint of 41 repositories found on 10.3.21, each beside
  * the case the same rule must keep reporting. Everything lints a throwaway

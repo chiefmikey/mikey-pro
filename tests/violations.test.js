@@ -14,6 +14,10 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
 const rootDir = import.meta.dirname
   ? path.join(import.meta.dirname, '..')
   : process.cwd();

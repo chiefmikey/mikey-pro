@@ -3,6 +3,10 @@ import path from 'node:path';
 
 import { ESLint } from 'eslint';
 
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
 const rootDir = path.join(import.meta.dirname, '..');
 
 const eslintConfigPkgs = [

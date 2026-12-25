@@ -3,6 +3,10 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+import { REACT, warmUp } from './warm-up.js';
+
+warmUp(REACT);
+
 const rootDir = path.join(import.meta.dirname, '..');
 const ORDER_RULES = new Set(['import-x/order', 'simple-import-sort/imports']);
 

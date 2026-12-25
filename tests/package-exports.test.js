@@ -30,6 +30,14 @@ const entryPoints = packageDirectories.flatMap((directory) => {
 });
 
 describe('published entry points', () => {
+  // The first import of a config loads every plugin; do that under a hook's
+  // limit. A failure is left for the test of that entry point to report.
+  beforeAll(async () => {
+    await Promise.allSettled(
+      entryPoints.map(([, , file]) => import(pathToFileURL(file).href)),
+    );
+  }, 240_000);
+
   it('are found for every ESLint package', () => {
     const names = new Set(entryPoints.map(([name]) => name));
 

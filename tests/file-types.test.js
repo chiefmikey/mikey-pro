@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 
 import mikeyProConfig from '../configs/eslint-config/index.js';
 
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
+
+warmUp(...EVERY_CONFIG);
+
 const __dirname = import.meta.dirname;
 const rootDir = path.join(__dirname, '..');
 const testFilesDir = path.join(rootDir, 'test-files');

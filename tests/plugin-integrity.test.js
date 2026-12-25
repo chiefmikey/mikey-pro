@@ -15,6 +15,10 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
+
+warmUp(...EVERY_CONFIG);
+
 const rootDir = import.meta.dirname
   ? path.join(import.meta.dirname, '..')
   : process.cwd();

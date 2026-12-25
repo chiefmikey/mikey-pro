@@ -3,7 +3,11 @@ import { rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { ESLint } from 'eslint';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+
+import { CORE, REACT, warmUp } from './warm-up.js';
+
+warmUp(CORE, REACT);
 
 const rootDir = path.join(import.meta.dirname, '..');
 const coreConfigFile = path.join(
@@ -32,13 +36,6 @@ async function autofixText(code, filePath, configFile) {
 
   return results[0];
 }
-
-// Each config's first lint loads its plugins, which on a busy machine takes
-// longer than a test's limit. Load them once here, under the hook's limit.
-beforeAll(async () => {
-  await autofixText('export default 1;\n', 'test-fix.js', coreConfigFile);
-  await autofixText('export default 1;\n', 'test-fix.jsx', reactConfigFile);
-});
 
 /**
  * Write a temporary .ts file under the project root so that:

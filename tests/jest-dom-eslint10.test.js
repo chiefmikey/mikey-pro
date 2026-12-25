@@ -15,6 +15,10 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
 const rootDir = path.join(import.meta.dirname, '..');
 const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 const require = createRequire(import.meta.url);

@@ -19,6 +19,10 @@ import { ESLint } from 'eslint';
 import { format } from 'prettier';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { CORE, REACT, VUE, warmUp } from './warm-up.js';
+
+warmUp(CORE, REACT, VUE);
+
 const __dirname = import.meta.dirname;
 const rootDir = path.join(__dirname, '..');
 
