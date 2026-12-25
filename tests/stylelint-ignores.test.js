@@ -15,7 +15,13 @@ describe('stylelint and tool output', () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), 'stylelint-ignores-'));
-    for (const folder of ['.playwright-mcp', 'playwright-report', 'src']) {
+    for (const folder of [
+      '.playwright-mcp',
+      '.venv-build',
+      'playwright-report',
+      'src',
+      'venv',
+    ]) {
       await mkdir(path.join(directory, folder));
       await writeFile(
         path.join(directory, folder, 'page.css'),
