@@ -1,7 +1,7 @@
 // Modern ESLint 10 Flat Configuration for Mikey Pro
 // Simplified flat config entry point
 
-import { baseConfig, globalPlugins } from './base-config.js';
+import { baseConfig, globalPlugins, toolOutputIgnores } from './base-config.js';
 import { baseOverrides } from './overrides.js';
 
 export default [
@@ -18,6 +18,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

@@ -1,7 +1,15 @@
 // Modern Vue ESLint configuration for Mikey Pro
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
-import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import vue from 'eslint-plugin-vue';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
+import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
+import {
+  typescriptParser,
+  typescriptScriptParser,
+} from 'mikey-pro/eslint/typescriptParser.js';
 import vueParser from 'vue-eslint-parser';
 
 // Vue-specific configuration
@@ -14,6 +22,13 @@ const vueConfig = {
         jsx: true,
       },
       ecmaVersion: 'latest',
+      // The script block of a `lang="ts"` component; plain ones keep the
+      // default parser
+      parser: {
+        ts: typescriptScriptParser,
+        tsx: typescriptParser,
+        typescript: typescriptScriptParser,
+      },
       sourceType: 'module',
     },
   },
@@ -114,6 +129,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

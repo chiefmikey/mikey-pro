@@ -10,13 +10,17 @@
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 const require = createRequire(import.meta.url);
 
 const FLOOR = [5, 12, 0];
@@ -38,11 +42,12 @@ describe('eslint-plugin-jest-dom with ESLint 10', () => {
       'configs/eslint-config-react/package.json',
     ];
     for (const manifest of manifests) {
-      const range = JSON.parse(readFileSync(join(rootDir, manifest), 'utf8'))
-        .dependencies['eslint-plugin-jest-dom'];
+      const range = JSON.parse(
+        readFileSync(path.join(rootDir, manifest), 'utf8'),
+      ).dependencies['eslint-plugin-jest-dom'];
 
       expect(
-        atLeastFloor(range.replace(/^\D*/, '')),
+        atLeastFloor(range.replace(/^\D*/u, '')),
         `${manifest}: ${range}`,
       ).toBe(true);
     }
@@ -74,10 +79,10 @@ describe('eslint-plugin-jest-dom with ESLint 10', () => {
       '',
     ].join('\n');
     const [result] = await eslint.lintText(code, {
-      filePath: join(rootDir, 'tests', 'virtual-jest-dom.test.jsx'),
+      filePath: path.join(rootDir, 'tests', 'virtual-jest-dom.test.jsx'),
     });
     const fatal = result.messages.filter(
-      (m) => m.fatal || /getSourceCode|TypeError/.test(m.message),
+      (m) => m.fatal || /getSourceCode|TypeError/u.test(m.message),
     );
 
     expect(fatal).toEqual([]);

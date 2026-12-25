@@ -1,7 +1,7 @@
 const durationValues = [
   String.raw`/\d*\.?\d+m?s\b/`,
   '/^(none|inherit|initial|unset|revert)$/i',
-  '/var\\(/',
+  String.raw`/var\(/`,
 ];
 
 const config = {
@@ -17,6 +17,22 @@ const config = {
     '**/*.ts',
     '**/*.json',
     '**/*.pi',
+    // Folders that tools fill on their own. Stylelint resolves a relative glob
+    // from this file's own folder, which in a consumer is under node_modules, so
+    // these start at the filesystem root to reach the project.
+    '/**/.angular/**',
+    '/**/.cache/**',
+    '/**/.netlify/**',
+    '/**/.parcel-cache/**',
+    '/**/.playwright-mcp/**',
+    '/**/.svelte-kit/**',
+    '/**/.turbo/**',
+    '/**/.vercel/**',
+    '/**/.wrangler/**',
+    '/**/blob-report/**',
+    '/**/playwright-report/**',
+    '/**/storybook-static/**',
+    '/**/test-results/**',
   ],
   plugins: [
     'stylelint-scss',
@@ -38,6 +54,12 @@ const config = {
     'declaration-property-value-disallowed-list': {
       '/^grid/': ['auto'],
     },
+    'function-calc-no-unspaced-operator': true,
+    'max-nesting-depth': 3,
+    'media-feature-name-no-vendor-prefix': true,
+    'number-max-precision': 4,
+    'order/properties-alphabetical-order': true,
+    'property-no-vendor-prefix': true,
     // Plugin rules are namespaced; the bare name is an "Unknown rule".
     'scale-unlimited/declaration-strict-value': [
       ['/color/', 'z-index'],
@@ -45,14 +67,10 @@ const config = {
         ignoreKeywords: ['transparent', 'inherit', 'currentColor'],
       },
     ],
-    'function-calc-no-unspaced-operator': true,
-    'max-nesting-depth': 3,
-    'media-feature-name-no-vendor-prefix': true,
-    'number-max-precision': 4,
-    'order/properties-alphabetical-order': true,
-    'property-no-vendor-prefix': true,
     'scss/at-extend-no-missing-placeholder': true,
     'scss/no-duplicate-mixins': true,
+    // Prettier wraps a long calc() right after the operator
+    'scss/operator-no-newline-after': null,
     'scss/selector-no-redundant-nesting-selector': true,
     'selector-class-pattern': '^[a-z][a-zA-Z0-9-]*$',
     'selector-max-compound-selectors': 4,

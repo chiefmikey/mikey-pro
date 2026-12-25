@@ -1,16 +1,20 @@
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const rootDir = join(import.meta.dirname, '..');
+import { REACT, warmUp } from './warm-up.js';
+
+warmUp(REACT);
+
+const rootDir = path.join(import.meta.dirname, '..');
 const ORDER_RULES = new Set(['import-x/order', 'simple-import-sort/imports']);
 
 const createLinter = (fix = false) =>
   new ESLint({
     cwd: rootDir,
     fix,
-    overrideConfigFile: join(
+    overrideConfigFile: path.join(
       rootDir,
       'configs',
       'eslint-config-react',
@@ -20,7 +24,7 @@ const createLinter = (fix = false) =>
 
 const lintOrder = async (code, fix = false) => {
   const [result] = await createLinter(fix).lintText(code, {
-    filePath: join(rootDir, 'test-files', 'import-order.jsx'),
+    filePath: path.join(rootDir, 'test-files', 'import-order.jsx'),
   });
 
   return {

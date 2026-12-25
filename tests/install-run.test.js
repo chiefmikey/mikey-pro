@@ -12,21 +12,22 @@
  * 4. Verifying linting and formatting work correctly
  */
 
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { format } from 'prettier';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const __filename = import.meta.filename;
+import { CORE, REACT, VUE, warmUp } from './warm-up.js';
+
+warmUp(CORE, REACT, VUE);
+
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
 
 // Create a temporary test project directory
-const testProjectDir = join(rootDir, '.test-project');
+const testProjectDir = path.join(rootDir, '.test-project');
 
 describe('Install/Run Tests - Real Project Simulation', () => {
   beforeAll(() => {
@@ -43,7 +44,7 @@ describe('Install/Run Tests - Real Project Simulation', () => {
     it('should work when imported as npm package in eslint.config.js', async () => {
       // Create eslint.config.js as a user would
       const eslintConfigContent = `export { default } from '@mikey-pro/eslint-config';`;
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(eslintConfigPath, eslintConfigContent);
 
       // Create a test file to lint
@@ -51,7 +52,7 @@ describe('Install/Run Tests - Real Project Simulation', () => {
 const y = 2;
 console.log(x + y);
 `;
-      const testFilePath = join(testProjectDir, 'test.js');
+      const testFilePath = path.join(testProjectDir, 'test.js');
       writeFileSync(testFilePath, testFileContent);
 
       // Use ESLint with the config (simulating user running: npx eslint .)
@@ -71,7 +72,7 @@ console.log(x + y);
 
     it('should lint and format files correctly in a project', async () => {
       // Create eslint.config.js
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(
         eslintConfigPath,
         `export { default } from '@mikey-pro/eslint-config';`,
@@ -80,7 +81,7 @@ console.log(x + y);
       // Create a messy test file
       const messyFile = `const a=1;const b=2;console.log(a+b);
 `;
-      const testFilePath = join(testProjectDir, 'messy.js');
+      const testFilePath = path.join(testProjectDir, 'messy.js');
       writeFileSync(testFilePath, messyFile);
 
       // Lint the file
@@ -94,8 +95,8 @@ console.log(x + y);
       expect(lintResults[0].messages.filter((m) => m.fatal).length).toBe(0);
 
       // Format the file with Prettier
-      const prettierConfig = (await import('@mikey-pro/prettier-config'))
-        .default;
+      const { default: prettierConfig } =
+        await import('@mikey-pro/prettier-config');
       const formatted = await format(messyFile, {
         ...prettierConfig,
         parser: 'babel',
@@ -110,10 +111,10 @@ console.log(x + y);
   describe('React Config - Framework Usage', () => {
     it('should work when imported in a React project', async () => {
       // Create eslint.config.js for React project
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(
         eslintConfigPath,
-        `export { default } from '${join(rootDir, 'configs/eslint-config-react/index.js')}';`,
+        `export { default } from '${path.join(rootDir, 'configs/eslint-config-react/index.js')}';`,
       );
 
       // Create a React test file
@@ -125,7 +126,7 @@ function Component() {
 
 export default Component;
 `;
-      const testFilePath = join(testProjectDir, 'Component.jsx');
+      const testFilePath = path.join(testProjectDir, 'Component.jsx');
       writeFileSync(testFilePath, reactFile);
 
       // Lint the React file
@@ -146,10 +147,10 @@ export default Component;
   describe('Vue Config - Framework Usage', () => {
     it('should work when imported in a Vue project', async () => {
       // Create eslint.config.js for Vue project
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(
         eslintConfigPath,
-        `export { default } from '${join(rootDir, 'configs/eslint-config-vue/index.js')}';`,
+        `export { default } from '${path.join(rootDir, 'configs/eslint-config-vue/index.js')}';`,
       );
 
       // Create a Vue test file
@@ -161,7 +162,7 @@ export default Component;
 const message = 'Hello Vue';
 </script>
 `;
-      const testFilePath = join(testProjectDir, 'Component.vue');
+      const testFilePath = path.join(testProjectDir, 'Component.vue');
       writeFileSync(testFilePath, vueFile);
 
       // Lint the Vue file
@@ -182,7 +183,7 @@ const message = 'Hello Vue';
   describe('TypeScript Config - Language Usage', () => {
     it('should lint TypeScript files correctly', async () => {
       // Create eslint.config.js
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(
         eslintConfigPath,
         `export { default } from '@mikey-pro/eslint-config';`,
@@ -201,24 +202,24 @@ const user: User = {
 
 console.log(user);
 `;
-      const testFilePath = join(testProjectDir, 'user.ts');
+      const testFilePath = path.join(testProjectDir, 'user.ts');
       writeFileSync(testFilePath, tsFile);
 
       // Create a proper tsconfig.json for the test
-      const tsconfigPath = join(testProjectDir, 'tsconfig.json');
+      const tsconfigPath = path.join(testProjectDir, 'tsconfig.json');
       writeFileSync(
         tsconfigPath,
         JSON.stringify(
           {
             compilerOptions: {
-              target: 'ES2022',
+              allowSyntheticDefaultImports: true,
+              esModuleInterop: true,
+              forceConsistentCasingInFileNames: true,
               module: 'ESNext',
               moduleResolution: 'node',
-              strict: true,
-              esModuleInterop: true,
               skipLibCheck: true,
-              forceConsistentCasingInFileNames: true,
-              allowSyntheticDefaultImports: true,
+              strict: true,
+              target: 'ES2022',
             },
             include: ['*.ts'],
           },
@@ -230,7 +231,6 @@ console.log(user);
       // Lint the TypeScript file
       const eslint = new ESLint({
         cwd: testProjectDir,
-        overrideConfigFile: eslintConfigPath,
         overrideConfig: {
           languageOptions: {
             parserOptions: {
@@ -239,6 +239,7 @@ console.log(user);
             },
           },
         },
+        overrideConfigFile: eslintConfigPath,
       });
       const results = await eslint.lintFiles([testFilePath]);
 
@@ -253,12 +254,12 @@ console.log(user);
       // Create a messy TypeScript file
       const messyTs = `interface User{name:string;age:number}const user:User={name:'John',age:30};
 `;
-      const testFilePath = join(testProjectDir, 'messy.ts');
+      const testFilePath = path.join(testProjectDir, 'messy.ts');
       writeFileSync(testFilePath, messyTs);
 
       // Format with Prettier
-      const prettierConfig = (await import('@mikey-pro/prettier-config'))
-        .default;
+      const { default: prettierConfig } =
+        await import('@mikey-pro/prettier-config');
       const formatted = await format(messyTs, {
         ...prettierConfig,
         parser: 'typescript',
@@ -273,7 +274,7 @@ console.log(user);
   describe('Multiple Files - Real Project Scenario', () => {
     it('should lint multiple files in a project structure', async () => {
       // Create eslint.config.js
-      const eslintConfigPath = join(testProjectDir, 'eslint.config.js');
+      const eslintConfigPath = path.join(testProjectDir, 'eslint.config.js');
       writeFileSync(
         eslintConfigPath,
         `export { default } from '@mikey-pro/eslint-config';`,
@@ -290,8 +291,8 @@ console.log(user);
       ];
 
       for (const file of files) {
-        const filePath = join(testProjectDir, file.path);
-        mkdirSync(dirname(filePath), { recursive: true });
+        const filePath = path.join(testProjectDir, file.path);
+        mkdirSync(path.dirname(filePath), { recursive: true });
         writeFileSync(filePath, file.content);
       }
 
@@ -317,7 +318,7 @@ console.log(user);
     it('should load config correctly when used as installed package', async () => {
       // Simulate importing the config as a user would
       const coreConfig = await import(
-        join(rootDir, 'configs', 'eslint-config', 'index.js')
+        path.join(rootDir, 'configs', 'eslint-config', 'index.js')
       );
 
       expect(coreConfig.default).toBeDefined();
@@ -325,7 +326,7 @@ console.log(user);
 
       // Verify it can be used in ESLint
       const eslint = new ESLint({
-        overrideConfigFile: join(
+        overrideConfigFile: path.join(
           rootDir,
           'configs',
           'eslint-config',

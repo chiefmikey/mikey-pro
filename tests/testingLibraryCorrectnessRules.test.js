@@ -17,7 +17,6 @@
  * jest-global-package.test.js).
  */
 
-/* eslint-disable security/detect-non-literal-fs-filename -- fixture projects are written under a per-run temporary directory, by design */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';

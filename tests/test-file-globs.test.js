@@ -37,7 +37,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -48,8 +48,8 @@ const EXTRANEOUS_DEPS_RULE = 'import-x/no-extraneous-dependencies';
 // config, so its presence in the calculated config means a jest block matched.
 const JEST_PROBE_RULE = 'jest/no-focused-tests';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
 const TEST_KINDS = ['test', 'spec'];
 const EXTENSIONS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'];
@@ -259,8 +259,8 @@ describe('test-file glob recognition (import-x/no-extraneous-dependencies)', () 
   let temporaryDirectory;
 
   function writeTemporaryFile(relativePath, content) {
-    const filePath = join(temporaryDirectory, relativePath);
-    mkdirSync(dirname(filePath), { recursive: true });
+    const filePath = path.join(temporaryDirectory, relativePath);
+    mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(filePath, content, 'utf8');
     return filePath;
   }
@@ -280,7 +280,7 @@ describe('test-file glob recognition (import-x/no-extraneous-dependencies)', () 
 
   async function jestOverrideApplies(relativePath) {
     const config = await eslint.calculateConfigForFile(
-      join(temporaryDirectory, relativePath),
+      path.join(temporaryDirectory, relativePath),
     );
     const hasJestRule = config.rules?.[JEST_PROBE_RULE] !== undefined;
     const hasJestGlobal = config.languageOptions?.globals?.jest !== undefined;
@@ -294,7 +294,7 @@ describe('test-file glob recognition (import-x/no-extraneous-dependencies)', () 
 
   beforeAll(async () => {
     eslint = new ESLint({ cwd: rootDir, overrideConfigFile: configPath });
-    temporaryDirectory = join(
+    temporaryDirectory = path.join(
       rootDir,
       `test-file-globs-tmp-${randomBytes(6).toString('hex')}`,
     );
@@ -308,7 +308,7 @@ describe('test-file glob recognition (import-x/no-extraneous-dependencies)', () 
     // that extends the repo's and includes everything lets us lint the full
     // extension matrix for real.
     writeFileSync(
-      join(temporaryDirectory, 'tsconfig.json'),
+      path.join(temporaryDirectory, 'tsconfig.json'),
       JSON.stringify({
         extends: '../tsconfig.json',
         // TypeScript's `**` and `*` skip dot-directories and dotfiles too, so
@@ -400,8 +400,8 @@ describe('project-root .storybook below a dot-directory ancestor', () => {
   let projectRoot;
 
   async function lintInProject(relativePath, content) {
-    const filePath = join(projectRoot, relativePath);
-    mkdirSync(dirname(filePath), { recursive: true });
+    const filePath = path.join(projectRoot, relativePath);
+    mkdirSync(path.dirname(filePath), { recursive: true });
     writeFileSync(filePath, content, 'utf8');
     try {
       const results = await eslint.lintText(content, { filePath });
@@ -412,14 +412,14 @@ describe('project-root .storybook below a dot-directory ancestor', () => {
   }
 
   beforeAll(async () => {
-    temporaryDirectory = join(
+    temporaryDirectory = path.join(
       rootDir,
       `test-file-globs-tmp-${randomBytes(6).toString('hex')}`,
     );
-    projectRoot = join(temporaryDirectory, '.project');
+    projectRoot = path.join(temporaryDirectory, '.project');
     mkdirSync(projectRoot, { recursive: true });
     writeFileSync(
-      join(projectRoot, 'tsconfig.json'),
+      path.join(projectRoot, 'tsconfig.json'),
       JSON.stringify({
         extends: '../../tsconfig.json',
         include: ['**/*', '.*/**/*', '**/.*/**/*'],

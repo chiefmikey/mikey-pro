@@ -35,6 +35,7 @@ import {
   testingLibrarySettings,
 } from './testRules.js';
 import { typescriptParser } from './typescriptParser.js';
+import { typescriptProject } from './typescriptProject.js';
 
 // Flat-config parser objects, assembled from the parsers' named exports.
 const jsoncParser = {
@@ -71,7 +72,7 @@ export const ts = {
     parserOptions: {
       ecmaFeatures: { jsx: true },
       extraFileExtensions: ['.vue', '.svelte'],
-      project: true,
+      project: typescriptProject,
       tsconfigRootDir: process.cwd(),
     },
     sourceType: 'module',
@@ -372,7 +373,13 @@ export const md = {
     'markdown/no-empty-links': 'error',
     'markdown/no-html': 'off',
     'markdown/no-invalid-label-refs': 'error',
-    'markdown/no-missing-label-refs': 'error',
+    // GitHub alerts (`> [!NOTE]`) look like link labels too
+    'markdown/no-missing-label-refs': [
+      'error',
+      {
+        allowLabels: ['!CAUTION', '!IMPORTANT', '!NOTE', '!TIP', '!WARNING'],
+      },
+    ],
   },
 };
 
@@ -533,7 +540,7 @@ const makeJestTs = (settings, scope = '') => {
       parserOptions: {
         ecmaFeatures: { jsx: true },
         extraFileExtensions: ['.vue', '.svelte'],
-        project: true,
+        project: typescriptProject,
         tsconfigRootDir: process.cwd(),
       },
     },
@@ -614,6 +621,26 @@ export const compatNodeScripts = {
   },
 };
 
+// Vite bundles its own config files and replaces `__dirname` in them, so it
+// works there even in an ES module.
+export const viteConfigs = {
+  files: ['**/{vite,vitest,electron.vite}.config.{js,mjs,cjs,ts,mts,cts}'],
+  rules: {
+    'unicorn/prefer-module': 'off',
+  },
+};
+
+// A typed fixture has to carry every property of its type, read or not.
+export const testFixtures = {
+  files: [
+    `**/*.{test,spec}.${CODE_EXTENSIONS}`,
+    `**/{test,tests,__tests__,__mocks__,e2e}/**/*.${CODE_EXTENSIONS}`,
+  ],
+  rules: {
+    'unicorn/no-unused-properties': 'off',
+  },
+};
+
 // Export all overrides
 export const baseOverrides = [
   ts,
@@ -634,4 +661,6 @@ export const baseOverrides = [
   cypressConfig,
   compatNodeCode,
   compatNodeScripts,
+  viteConfigs,
+  testFixtures,
 ];

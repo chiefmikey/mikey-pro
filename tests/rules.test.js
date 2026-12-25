@@ -1,22 +1,24 @@
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const __filename = import.meta.filename;
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
+
+warmUp(...EVERY_CONFIG);
+
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 
 describe('Rule Enforcement', () => {
-  const configPath = join(rootDir, 'eslint.config.js');
+  const configPath = path.join(rootDir, 'eslint.config.js');
 
   it('should enforce code quality rules', async () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.js');
+    const testFile = path.join(testFilesDir, 'test.js');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -29,7 +31,12 @@ describe('Rule Enforcement', () => {
 
   it('should detect issues in code with violations', async () => {
     const eslint = new ESLint({
-      overrideConfigFile: join(rootDir, 'configs', 'eslint-config', 'index.js'),
+      overrideConfigFile: path.join(
+        rootDir,
+        'configs',
+        'eslint-config',
+        'index.js',
+      ),
     });
     // Use lintText to test against code with known violations
     // (lintFiles with root eslint.config.js ignores test-files/)
@@ -46,7 +53,7 @@ describe('Rule Enforcement', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.ts');
+    const testFile = path.join(testFilesDir, 'test.ts');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -60,7 +67,7 @@ describe('Rule Enforcement', () => {
 
 describe('Framework-Specific Rules', () => {
   it('should apply React rules to React files', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-react',
@@ -69,7 +76,7 @@ describe('Framework-Specific Rules', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-react.jsx');
+    const testFile = path.join(testFilesDir, 'test-react.jsx');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -81,7 +88,7 @@ describe('Framework-Specific Rules', () => {
   });
 
   it('should apply Vue rules to Vue files', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-vue',
@@ -90,7 +97,7 @@ describe('Framework-Specific Rules', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-vue.vue');
+    const testFile = path.join(testFilesDir, 'test-vue.vue');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -102,7 +109,7 @@ describe('Framework-Specific Rules', () => {
   });
 
   it('should apply Svelte rules to Svelte files', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-svelte',
@@ -111,7 +118,7 @@ describe('Framework-Specific Rules', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-svelte.svelte');
+    const testFile = path.join(testFilesDir, 'test-svelte.svelte');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -123,7 +130,7 @@ describe('Framework-Specific Rules', () => {
   });
 
   it('should apply Angular rules to Angular files', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-angular',
@@ -132,7 +139,7 @@ describe('Framework-Specific Rules', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-angular.ts');
+    const testFile = path.join(testFilesDir, 'test-angular.ts');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results.length).toBeGreaterThan(0);
@@ -148,10 +155,15 @@ describe('TypeScript rules that contradict each other', () => {
   it('never demands the non-null `!` that another rule forbids', async () => {
     const eslint = new ESLint({
       cwd: rootDir,
-      overrideConfigFile: join(rootDir, 'configs', 'eslint-config', 'index.js'),
+      overrideConfigFile: path.join(
+        rootDir,
+        'configs',
+        'eslint-config',
+        'index.js',
+      ),
     });
     const { rules } = await eslint.calculateConfigForFile(
-      join(rootDir, 'src', 'example.ts'),
+      path.join(rootDir, 'src', 'example.ts'),
     );
 
     expect(rules['@typescript-eslint/no-non-null-assertion']).toStrictEqual([

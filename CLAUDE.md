@@ -19,7 +19,7 @@ Mikey Pro is an AI agent code quality guardrails suite — ESLint 10 flat config
 
 ## Architecture
 
-```
+```text
 configs/                  # Published packages (each has own package.json + node_modules)
   eslint-config/          # @mikey-pro/eslint-config — core ESLint 10 flat config (25+ plugins)
   eslint-config-react/    # @mikey-pro/eslint-config-react — extends core + React rules
@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.3.22), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.3.23), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -140,9 +140,11 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **Flat config has no `env`; test globals are declared by name** — `globals: { jest: true }` declares one global called `jest`, so up to 10.3.20 every unimported `describe`/`it`/`expect` was a `no-undef` error. The test overrides use `testGlobals` (Jest and Vitest sets together) from `testRules.js`. `tests/jest-global-package.test.js` guards it.
 - **Tool config files are on the devDependencies allowlist by name** — `eslint.config.*`, `prettier.config.*`, bundler configs and `esbuild.mjs` run at build time. Keep the list explicit, not `*.config.*`, so `src/app.config.ts` is still checked. `tests/false-alarms.test.js` guards both directions.
 - **`compat/compat` is off only for paths that cannot reach a browser** (`compatNodeCode`, `compatNodeScripts`: server, tests, configs, `scripts/` outside `src`/`public`/`static`/`assets`). A Node package laid out otherwise should set its own `browserslist` (for example `node >= 20`).
+- **`scss/operator-no-newline-after` stays off** — Prettier wraps a long `calc()` right after the operator, which that rule forbids. `tests/stylelint-and-comment-rules.test.js` guards it.
 - **TypeScript files outside the tsconfig `include` get their own program** (`typescriptParser.js`) — with `project: true` the parser alone reports a fatal error and nothing in the file is linted. Use `typescriptParser`, not `@typescript-eslint/parser`, in any override that sets `project`. Those programs share a per-tsconfig source cache and `oldProgram`; keep the linted text out of the cache.
-- **Markdown is linted as `markdown/gfm`** (commonmark reads `- [x]` as a label reference) with `frontmatter: 'yaml'`, and **`no-undef` is off for TypeScript files only** (`NodeJS.Timeout`; `tsc` reports undefined names).
+- **Markdown is linted as `markdown/gfm`** (commonmark reads `- [x]` as a label reference) with `frontmatter: 'yaml'` and the GitHub alert labels (`[!NOTE]`) allowed, and **`no-undef` is off for TypeScript files only** (`NodeJS.Timeout`; `tsc` reports undefined names).
 - **The jest `globalPackage` is detected per consumer project; never hardcode it** — `settings.jest.globalPackage` in `jestJs`/`jestTs` comes from `detectJestGlobalPackage()` (`configs/eslint-config/jest-global-package.js`, reads the nearest package.json). Jest repos import from `@jest/globals`, Vitest repos from `vitest`; a single hardcoded value gives false `jest/require-hook` errors on every top-level describe/hook in the other stack. `tests/jest-global-package.test.js` guards it.
+- **`project: true` cannot lint a solution-style tsconfig root** — the root `tsconfig.json` of Vite and new Angular CLI projects (`files: []` plus `references`) includes nothing, so up to 10.3.22 TypeScript files there failed to parse or were linted without compiler options. `typescriptProject.js` lists the referenced configs instead (plus a glob for nested packages) and keeps `true` everywhere else; do not switch to `projectService`, which would override consumers' own `project`. The per-file fallback in `typescriptParser.js` (also reached by a solution-style config below a plain root) takes its compiler options from the referenced config, never from the solution file. `tests/typescriptProject.test.js` guards it.
 
 ## Testing
 

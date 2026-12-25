@@ -1,22 +1,23 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
-const __filename = import.meta.filename;
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
+
+warmUp(...EVERY_CONFIG);
+
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 
 describe('JavaScript Linting', () => {
   it('should lint JavaScript files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.js');
+    const testFile = path.join(testFilesDir, 'test.js');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -31,11 +32,11 @@ describe('JavaScript Linting', () => {
 
 describe('TypeScript Linting', () => {
   it('should lint TypeScript files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.ts');
+    const testFile = path.join(testFilesDir, 'test.ts');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -50,7 +51,7 @@ describe('TypeScript Linting', () => {
 
 describe('React Linting', () => {
   it('should lint React JSX files without syntax errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-react',
@@ -59,7 +60,7 @@ describe('React Linting', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-react.jsx');
+    const testFile = path.join(testFilesDir, 'test-react.jsx');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -74,7 +75,7 @@ describe('React Linting', () => {
 
 describe('Vue Linting', () => {
   it('should lint Vue files without syntax errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-vue',
@@ -83,7 +84,7 @@ describe('Vue Linting', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-vue.vue');
+    const testFile = path.join(testFilesDir, 'test-vue.vue');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -98,7 +99,7 @@ describe('Vue Linting', () => {
 
 describe('Svelte Linting', () => {
   it('should lint Svelte files without syntax errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-svelte',
@@ -107,7 +108,7 @@ describe('Svelte Linting', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-svelte.svelte');
+    const testFile = path.join(testFilesDir, 'test-svelte.svelte');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -122,7 +123,7 @@ describe('Svelte Linting', () => {
 
 describe('Angular Linting', () => {
   it('should lint Angular TypeScript files without syntax errors', async () => {
-    const configPath = join(
+    const configPath = path.join(
       rootDir,
       'configs',
       'eslint-config-angular',
@@ -131,7 +132,7 @@ describe('Angular Linting', () => {
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test-angular.ts');
+    const testFile = path.join(testFilesDir, 'test-angular.ts');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -146,11 +147,11 @@ describe('Angular Linting', () => {
 
 describe('File Type Support', () => {
   it('should lint JSON files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.json');
+    const testFile = path.join(testFilesDir, 'test.json');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -162,11 +163,11 @@ describe('File Type Support', () => {
   });
 
   it('should lint YAML files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.yaml');
+    const testFile = path.join(testFilesDir, 'test.yaml');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -178,11 +179,11 @@ describe('File Type Support', () => {
   });
 
   it('should lint Markdown files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.md');
+    const testFile = path.join(testFilesDir, 'test.md');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -194,11 +195,11 @@ describe('File Type Support', () => {
   });
 
   it('should lint HTML files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.html');
+    const testFile = path.join(testFilesDir, 'test.html');
     try {
       const results = await eslint.lintFiles([testFile]);
 
@@ -215,11 +216,11 @@ describe('File Type Support', () => {
   });
 
   it('should lint TOML files without syntax errors', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
-    const testFile = join(testFilesDir, 'test.toml');
+    const testFile = path.join(testFilesDir, 'test.toml');
     const results = await eslint.lintFiles([testFile]);
 
     expect(results).toBeDefined();
@@ -233,13 +234,13 @@ describe('File Type Support', () => {
 
 describe('Linting Multiple Files', () => {
   it('should lint multiple JavaScript and TypeScript files together', async () => {
-    const configPath = join(rootDir, 'eslint.config.js');
+    const configPath = path.join(rootDir, 'eslint.config.js');
     const eslint = new ESLint({
       overrideConfigFile: configPath,
     });
     const testFiles = [
-      join(testFilesDir, 'test.js'),
-      join(testFilesDir, 'test.ts'),
+      path.join(testFilesDir, 'test.js'),
+      path.join(testFilesDir, 'test.ts'),
     ];
     const results = await eslint.lintFiles(testFiles);
 

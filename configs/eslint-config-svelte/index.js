@@ -1,13 +1,18 @@
 // Modern Svelte ESLint configuration for Mikey Pro
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
-import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import svelte from 'eslint-plugin-svelte';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
+import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
+import { typescriptScriptParser } from 'mikey-pro/eslint/typescriptParser.js';
 import svelteParser from 'svelte-eslint-parser';
 
 // Extract rules from the flat config array (recommended is an array, not a legacy object)
-const svelteRecommendedRules = svelte.configs['flat/recommended'].reduce(
-  (rules, item) => ({ ...rules, ...(item.rules || {}) }),
+const svelteRecommendedRules = Object.assign(
   {},
+  ...svelte.configs['flat/recommended'].map((item) => item.rules),
 );
 
 // Svelte-specific configuration
@@ -20,6 +25,12 @@ const svelteConfig = {
         jsx: true,
       },
       ecmaVersion: 'latest',
+      // The script block of a `lang="ts"` component; plain ones keep the
+      // default parser
+      parser: {
+        ts: typescriptScriptParser,
+        typescript: typescriptScriptParser,
+      },
       sourceType: 'module',
     },
   },
@@ -53,6 +64,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

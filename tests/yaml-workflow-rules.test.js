@@ -8,7 +8,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import prettier from 'prettier';
@@ -16,9 +16,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import prettierConfig from '../configs/prettier-config/index.js';
 
-const rootDir = join(import.meta.dirname, '..');
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
-const temporaryDirectory = join(
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
+const rootDir = path.join(import.meta.dirname, '..');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
+const temporaryDirectory = path.join(
   rootDir,
   `yaml-rules-tmp-${randomBytes(6).toString('hex')}`,
 );
@@ -37,8 +41,8 @@ jobs:
 const eslint = new ESLint({ cwd: rootDir, overrideConfigFile: configPath });
 
 const lintYaml = async (relativePath, content) => {
-  const filePath = join(temporaryDirectory, relativePath);
-  mkdirSync(dirname(filePath), { recursive: true });
+  const filePath = path.join(temporaryDirectory, relativePath);
+  mkdirSync(path.dirname(filePath), { recursive: true });
   writeFileSync(filePath, content, 'utf8');
   const [result] = await eslint.lintFiles([filePath]);
   return result.messages.filter((m) => m.ruleId?.startsWith('yml/'));
@@ -72,10 +76,10 @@ describe('yaml rules vs idiomatic workflow files', () => {
   }, 60_000);
 
   it('accepts what Prettier writes: single-quoted strings are not flagged', async () => {
-    const formatted = await prettier.format(
-      'name: "it works"\nstep: "a"\n',
-      { ...prettierConfig, parser: 'yaml' },
-    );
+    const formatted = await prettier.format('name: "it works"\nstep: "a"\n', {
+      ...prettierConfig,
+      parser: 'yaml',
+    });
     expect(formatted).toContain("'");
     const messages = await lintYaml('config/quoted.yml', formatted);
     expect(messages.map((m) => m.ruleId)).not.toContain('yml/quotes');
@@ -90,7 +94,7 @@ describe('yaml rules vs idiomatic workflow files', () => {
 describe('typescript-eslint strict-void-return', () => {
   it('is off for TypeScript files', async () => {
     const config = await eslint.calculateConfigForFile(
-      join(rootDir, 'probe.ts'),
+      path.join(rootDir, 'probe.ts'),
     );
     const setting = config.rules['@typescript-eslint/strict-void-return'];
     const severity = Array.isArray(setting) ? setting[0] : setting;

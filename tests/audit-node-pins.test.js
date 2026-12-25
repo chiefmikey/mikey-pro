@@ -28,7 +28,7 @@ describe('nodePins', () => {
       nodePins(
         '.github/workflows/ci.yml',
         "node-version: '18'\ncontainer: node:20.11\nnode-version: [16.x, 22]",
-      ).sort(),
+      ).toSorted(),
     ).toStrictEqual(['16.x', '18', '20.11', '22']);
     expect(
       nodePins(

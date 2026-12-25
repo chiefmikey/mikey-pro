@@ -10,21 +10,25 @@
  * - No conflicting or missing configurations
  */
 
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
+
+warmUp(...EVERY_CONFIG);
+
 const rootDir = import.meta.dirname
-  ? join(import.meta.dirname, '..')
+  ? path.join(import.meta.dirname, '..')
   : process.cwd();
 
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
 describe('Plugin Registration', () => {
   it('should register all expected plugins in globalPlugins', async () => {
     const { globalPlugins } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
 
     const pluginNames = Object.keys(globalPlugins.plugins);
@@ -64,7 +68,7 @@ describe('Plugin Registration', () => {
 
   it('should have all plugins as valid objects with rules', async () => {
     const { globalPlugins } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
 
     for (const [name, plugin] of Object.entries(globalPlugins.plugins)) {
@@ -77,7 +81,7 @@ describe('Plugin Registration', () => {
 
   it('should not have duplicate plugin registrations', async () => {
     const { globalPlugins } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
 
     const pluginNames = Object.keys(globalPlugins.plugins);
@@ -89,7 +93,7 @@ describe('Plugin Registration', () => {
 describe('Config Structure', () => {
   it('should export default config as non-empty array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     expect(Array.isArray(config.default)).toBe(true);
     // globalIgnores + globalPlugins + baseConfig + overrides (14 items)
@@ -98,7 +102,7 @@ describe('Config Structure', () => {
 
   it('should have globalIgnores as first config with ignores array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     const first = config.default[0];
     expect(first).toHaveProperty('ignores');
@@ -108,7 +112,7 @@ describe('Config Structure', () => {
 
   it('should have globalPlugins as second config with plugins object', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     const second = config.default[1];
     expect(second).toHaveProperty('plugins');
@@ -117,7 +121,7 @@ describe('Config Structure', () => {
 
   it('should have baseConfig with files and rules', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     const third = config.default[2];
     expect(third).toHaveProperty('files');
@@ -128,7 +132,7 @@ describe('Config Structure', () => {
 
   it('should export named components for advanced usage', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
     expect(config.baseConfig).toBeDefined();
     expect(config.globalPlugins).toBeDefined();
@@ -137,7 +141,7 @@ describe('Config Structure', () => {
 
   it('should have valid files patterns in all override configs', async () => {
     const { baseOverrides } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'overrides.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
 
     for (const override of baseOverrides) {
@@ -156,10 +160,10 @@ describe('Config Structure', () => {
 
   it('should have correct override count', async () => {
     const { baseOverrides } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'overrides.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
-    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts
-    expect(baseOverrides.length).toBe(17);
+    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures
+    expect(baseOverrides.length).toBe(19);
   });
 });
 
@@ -224,7 +228,7 @@ describe('Rule Definition Integrity', () => {
 describe('Framework Config Integrity', () => {
   it('should load React config as valid array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-react', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-react', 'index.js')
     );
     expect(Array.isArray(config.default)).toBe(true);
     expect(config.default.length).toBeGreaterThanOrEqual(2);
@@ -232,7 +236,7 @@ describe('Framework Config Integrity', () => {
 
   it('should load Vue config as valid array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
     );
     expect(Array.isArray(config.default)).toBe(true);
     expect(config.default.length).toBeGreaterThanOrEqual(2);
@@ -240,7 +244,7 @@ describe('Framework Config Integrity', () => {
 
   it('should load Svelte config as valid array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
     );
     expect(Array.isArray(config.default)).toBe(true);
     expect(config.default.length).toBeGreaterThanOrEqual(2);
@@ -248,7 +252,7 @@ describe('Framework Config Integrity', () => {
 
   it('should load Angular config as valid array', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
     );
     expect(Array.isArray(config.default)).toBe(true);
     expect(config.default.length).toBeGreaterThanOrEqual(2);
@@ -256,7 +260,7 @@ describe('Framework Config Integrity', () => {
 
   it('should include globalPlugins in Vue config', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-vue', 'index.js')
     );
     const hasPluginsConfig = config.default.some(
       (c) => c.plugins && Object.keys(c.plugins).length > 10,
@@ -266,7 +270,7 @@ describe('Framework Config Integrity', () => {
 
   it('should include globalPlugins in Svelte config', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-svelte', 'index.js')
     );
     const hasPluginsConfig = config.default.some(
       (c) => c.plugins && Object.keys(c.plugins).length > 10,
@@ -276,7 +280,7 @@ describe('Framework Config Integrity', () => {
 
   it('should include globalPlugins in Angular config', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config-angular', 'index.js')
     );
     const hasPluginsConfig = config.default.some(
       (c) => c.plugins && Object.keys(c.plugins).length > 10,
@@ -288,18 +292,18 @@ describe('Framework Config Integrity', () => {
 describe('Ignore Patterns', () => {
   it('should ignore node_modules', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
-    const ignores = config.default[0].ignores;
+    const { ignores } = config.default[0];
     const hasNodeModules = ignores.some((p) => p.includes('node_modules'));
     expect(hasNodeModules).toBe(true);
   });
 
   it('should ignore dist/build directories', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
-    const ignores = config.default[0].ignores;
+    const { ignores } = config.default[0];
     const hasDist = ignores.some((p) => p.includes('dist'));
     const hasBuild = ignores.some((p) => p.includes('build'));
     expect(hasDist).toBe(true);
@@ -308,9 +312,9 @@ describe('Ignore Patterns', () => {
 
   it('should ignore lock files', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
-    const ignores = config.default[0].ignores;
+    const { ignores } = config.default[0];
     expect(ignores).toContain('package-lock.json');
     expect(ignores).toContain('yarn.lock');
     expect(ignores).toContain('pnpm-lock.yaml');
@@ -318,9 +322,9 @@ describe('Ignore Patterns', () => {
 
   it('should ignore image files', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
-    const ignores = config.default[0].ignores;
+    const { ignores } = config.default[0];
     expect(ignores).toContain('*.svg');
     expect(ignores).toContain('*.png');
     expect(ignores).toContain('*.jpg');
@@ -328,9 +332,9 @@ describe('Ignore Patterns', () => {
 
   it('should ignore .npmrc files', async () => {
     const config = await import(
-      join(rootDir, 'configs', 'eslint-config', 'index.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'index.js')
     );
-    const ignores = config.default[0].ignores;
+    const { ignores } = config.default[0];
     expect(ignores).toContain('**/*.npmrc');
   });
 });
@@ -338,7 +342,7 @@ describe('Ignore Patterns', () => {
 describe('Base Config Rules', () => {
   it('should include ESLint recommended rules', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     // ESLint recommended includes no-unused-vars
     expect(baseConfig.rules).toHaveProperty('no-var');
@@ -348,7 +352,7 @@ describe('Base Config Rules', () => {
 
   it('should include security rules', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     expect(baseConfig.rules).toHaveProperty('security/detect-unsafe-regex');
     expect(baseConfig.rules).toHaveProperty(
@@ -361,7 +365,7 @@ describe('Base Config Rules', () => {
 
   it('should include promise rules', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     expect(baseConfig.rules).toHaveProperty('promise/always-return');
     expect(baseConfig.rules).toHaveProperty('promise/catch-or-return');
@@ -370,7 +374,7 @@ describe('Base Config Rules', () => {
 
   it('should include import rules', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     expect(baseConfig.rules).toHaveProperty('import-x/no-self-import');
     expect(baseConfig.rules).toHaveProperty('import-x/no-cycle');
@@ -379,14 +383,14 @@ describe('Base Config Rules', () => {
 
   it('should include prettier integration', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     expect(baseConfig.rules).toHaveProperty('prettier/prettier');
   });
 
   it('should target correct file extensions', async () => {
     const { baseConfig } = await import(
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js')
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js')
     );
     expect(baseConfig.files).toContain('**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}');
   });

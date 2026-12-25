@@ -1,6 +1,6 @@
 {
   "name": "@mikey-pro/prettier-config",
-  "version": "10.3.22",
+  "version": "10.3.23",
   "description": "Mikey Pro Prettier configuration",
   "main": "index.js",
   "files": [

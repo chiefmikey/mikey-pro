@@ -14,12 +14,16 @@ import path from 'node:path';
 
 import { critical } from '../scripts/audit-fix.mjs';
 import {
+  attempt,
   cleanManifests,
   describeChange,
   goalFor,
   lintCounts,
+  problems,
   reformat,
   rose,
+  settled,
+  timeLimit,
 } from '../scripts/audit-ship.mjs';
 
 const script = path.resolve(import.meta.dirname, '../scripts/audit-ship.mjs');
@@ -157,6 +161,45 @@ const project = async (base, name, { bins = {}, files, manifest } = {}) => {
   commitAll(repo);
   return repo;
 };
+
+describe('a slow machine and a second run', () => {
+  const passed = { install: 0, scripts: {} };
+
+  it('stretches a time limit with the load, up to eight times', () => {
+    expect(timeLimit(15, 4, 16)).toBe(15 * 60_000);
+    expect(timeLimit(15, 48, 16)).toBe(45 * 60_000);
+    expect(timeLimit(15, 900, 16)).toBe(120 * 60_000);
+  });
+
+  it('marks a command it stopped for time', async () => {
+    const stopped = await attempt(os.tmpdir(), 'sleep', ['20'], 0.001);
+    const failed = await attempt(os.tmpdir(), 'false', []);
+
+    expect([stopped.code, stopped.timedOut]).toStrictEqual([124, true]);
+    expect([failed.code, failed.timedOut]).toStrictEqual([1, false]);
+  });
+
+  it('holds a change when either measure ran out of time', () => {
+    const slow = { ...passed, timedOut: true };
+
+    expect(problems(slow, passed)).toStrictEqual([
+      'a check ran out of time; run again',
+    ]);
+    expect(problems(passed, slow)).toStrictEqual([
+      'a check ran out of time; run again',
+    ]);
+  });
+
+  it.each([
+    ['verify', { held: ['test now fails'] }, true],
+    ['verify', { held: [], timedOut: true }, false],
+    ['open', { queued: true }, true],
+    ['open', { mergeCommand: 'gitea-api --repo a/b', queued: false }, true],
+    ['open', { note: 'cicd ready ran out of time', queued: false }, false],
+  ])('knows whether a saved %s result %o is final', (phase, saved, final) => {
+    expect(settled(phase, saved)).toBe(final);
+  });
+});
 
 describe('audit-ship goals', () => {
   let directory;
@@ -445,6 +488,67 @@ describe('lint across folders', () => {
       errors: null,
       fatal: null,
     });
+  });
+});
+
+describe('what a lint measure counts', () => {
+  let directory;
+
+  const file = async (name, content) => {
+    await mkdir(path.dirname(path.join(directory, name)), { recursive: true });
+    await writeFile(path.join(directory, name), content);
+  };
+
+  beforeEach(async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), 'ship-counts-'));
+    initRepo(directory);
+    await file(
+      'eslint.config.mjs',
+      "export default [{ rules: { 'no-var': 'error' } }];\n",
+    );
+    await file('.gitignore', 'dist/\nnode_modules/\n');
+    await file('index.js', 'var a = 1;\n');
+    commitAll(directory);
+    await mkdir(path.join(directory, 'node_modules/.bin'), { recursive: true });
+    await symlink(eslint, path.join(directory, 'node_modules/.bin/eslint'));
+  });
+
+  afterEach(async () => {
+    await rm(directory, { force: true, recursive: true });
+  });
+
+  // A repo with no CI builds during the first measure, so the second one would
+  // otherwise count the built output as new errors.
+  it('leaves out built output and anything else git does not track', async () => {
+    await file('dist/bundle.js', 'var b = 1;\n');
+    await file('generated.js', 'var c = 1;\n');
+
+    await expect(lintCounts(directory)).resolves.toStrictEqual({
+      code: 1,
+      errors: 1,
+      fatal: 0,
+      rules: { 'no-var': 1 },
+    });
+  });
+
+  // eslint's own `json` report embeds every linted file's source
+  it('asks for a report without file sources', async () => {
+    const binary = path.join(directory, 'node_modules/.bin/eslint');
+    const kept = path.join(directory, 'node_modules/report.json');
+    await rm(binary);
+    await writeBin(binary, [
+      "const { spawnSync } = require('node:child_process');",
+      "const fs = require('node:fs');",
+      'const args = process.argv.slice(2);',
+      `spawnSync(process.execPath, [${JSON.stringify(eslint)}, ...args]);`,
+      "const out = args[args.indexOf('--output-file') + 1];",
+      `fs.copyFileSync(out, ${JSON.stringify(kept)});`,
+    ]);
+    await lintCounts(directory);
+    const report = await readJson(kept);
+
+    expect(report).toHaveLength(2);
+    expect(report.every((entry) => !('source' in entry))).toBe(true);
   });
 });
 

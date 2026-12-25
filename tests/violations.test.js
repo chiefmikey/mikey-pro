@@ -9,16 +9,20 @@
  * but actively enforcing code quality for millions of users.
  */
 
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
 const rootDir = import.meta.dirname
-  ? join(import.meta.dirname, '..')
+  ? path.join(import.meta.dirname, '..')
   : process.cwd();
 
-const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
 /**
  * Lint a code string and return detected rule IDs
@@ -318,10 +322,8 @@ describe('Violation Detection', () => {
       for (let index = 0; index < 6; index++) {
         lines.push(`const v${index} = 'duplicated-string-value';`);
       }
-      lines.push(
-        `export { ${Array.from({ length: 6 }, (_, index) => `v${index}`).join(', ')} };`,
-      );
-      lines.push('');
+      const names = Array.from({ length: 6 }, (_, index) => `v${index}`);
+      lines.push(`export { ${names.join(', ')} };`, '');
       await expectRule(eslint, lines.join('\n'), 'sonarjs/no-duplicate-string');
     });
   });

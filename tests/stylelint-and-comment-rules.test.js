@@ -5,15 +5,17 @@
 
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
+import { format } from 'prettier';
 import stylelint from 'stylelint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import prettierConfig from '../configs/prettier-config/index.js';
 import stylelintConfig from '../configs/stylelint-config/index.js';
 
-const rootDir = join(import.meta.dirname, '..');
+const rootDir = path.join(import.meta.dirname, '..');
 
 const lintCss = async (code) => {
   const { results } = await stylelint.lint({
@@ -32,7 +34,7 @@ describe('stylelint-config rule validity', () => {
     const result = await lintCss(':root {\n  --color-bg: #fff;\n}\n');
     expect(result.invalidOptionWarnings).toStrictEqual([]);
     expect(result.warnings.map((w) => w.text).join('\n')).not.toMatch(
-      /Unknown rule/,
+      /Unknown rule/u,
     );
   });
 
@@ -77,18 +79,51 @@ describe('stylelint-config rule validity', () => {
   });
 });
 
+describe('agreement with Prettier', () => {
+  it('accepts a long calc() the way Prettier wraps it', async () => {
+    const code = await format(
+      '.a {\n  width: calc((100% - var(--track-gaps) * var(--track-gap)) / var(--board-track-visible-count));\n}\n',
+      { ...prettierConfig, parser: 'css' },
+    );
+    expect(code).toMatch(/\/\n/u);
+    expect(rulesFired(await lintCss(code))).toStrictEqual([]);
+  });
+});
+
+const lintMarkdown = async (code) => {
+  const eslint = new ESLint({
+    cwd: rootDir,
+    overrideConfigFile: path.join(rootDir, 'configs/eslint-config/index.js'),
+  });
+  const [result] = await eslint.lintText(code, { filePath: 'probe.md' });
+  return result.messages.map((m) => `${m.line} ${m.ruleId}`);
+};
+
+describe('GitHub Markdown', () => {
+  it('accepts alerts', async () => {
+    const code = '# Title\n\n> [!NOTE]\n> Text\n\n> [!WARNING]\n> Text\n';
+    await expect(lintMarkdown(code)).resolves.toStrictEqual([]);
+  }, 240_000);
+
+  it('still reports a link label that is defined nowhere', async () => {
+    await expect(
+      lintMarkdown('# Title\n\nSee [the guide][missing].\n'),
+    ).resolves.toStrictEqual(['3 markdown/no-missing-label-refs']);
+  }, 240_000);
+});
+
 describe('spaced-comment and triple-slash directives', () => {
   const directive = '/// <reference types="vite/client" />\n';
-  const temporaryDirectory = join(
+  const temporaryDirectory = path.join(
     rootDir,
     `comment-rules-tmp-${randomBytes(6).toString('hex')}`,
   );
-  const configPath = join(rootDir, 'configs', 'eslint-config', 'index.js');
+  const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
   // Real files: type-aware TS parsing only works for files on disk inside the
   // repo tsconfig, so lintText on a virtual path yields a fatal parse error.
   const lintOnDisk = async (name, content, fix) => {
-    const filePath = join(temporaryDirectory, name);
+    const filePath = path.join(temporaryDirectory, name);
     writeFileSync(filePath, content, 'utf8');
     try {
       const eslint = new ESLint({

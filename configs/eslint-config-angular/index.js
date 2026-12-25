@@ -2,18 +2,25 @@
 import angular from '@angular-eslint/eslint-plugin';
 import angularTemplate from '@angular-eslint/eslint-plugin-template';
 import angularTemplateParser from '@angular-eslint/template-parser';
-import tsParser from '@typescript-eslint/parser';
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
+import { typescriptParser } from 'mikey-pro/eslint/typescriptParser.js';
+import { typescriptProject } from 'mikey-pro/eslint/typescriptProject.js';
 
 // Angular-specific configuration
 const angularConfig = {
   files: ['**/*.ts'],
   languageOptions: {
-    parser: tsParser,
+    parser: typescriptParser,
     parserOptions: {
       ecmaVersion: 'latest',
-      project: './tsconfig.json',
+      // A solution-style root (new Angular CLI projects) includes no files
+      project:
+        typescriptProject === true ? './tsconfig.json' : typescriptProject,
       sourceType: 'module',
     },
   },
@@ -110,6 +117,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

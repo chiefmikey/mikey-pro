@@ -1,10 +1,8 @@
 // Base configuration for Mikey Pro ESLint
 import js from '@eslint/js';
-import html from '@html-eslint/eslint-plugin';
-import htmlParser from '@html-eslint/parser';
 import markdown from '@eslint/markdown';
+import html from '@html-eslint/eslint-plugin';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
-import tsParser from '@typescript-eslint/parser';
 import boundaries from 'eslint-plugin-boundaries';
 import compat from 'eslint-plugin-compat';
 import cypress from 'eslint-plugin-cypress';
@@ -15,7 +13,6 @@ import jsonc from 'eslint-plugin-jsonc';
 import nPlugin from 'eslint-plugin-n';
 import noOnlyTests from 'eslint-plugin-no-only-tests';
 import noSecrets from 'eslint-plugin-no-secrets';
-
 import perfectionist from 'eslint-plugin-perfectionist';
 import prettier from 'eslint-plugin-prettier';
 import promise from 'eslint-plugin-promise';
@@ -29,6 +26,62 @@ import toml from 'eslint-plugin-toml';
 import unicorn from 'eslint-plugin-unicorn';
 import yml from 'eslint-plugin-yml';
 import globals from 'globals';
+
+// `*.spec.ts` is Playwright's naming too, and a jest rule has nothing true to say
+// about Playwright's `test` and `expect` (the padding rules do not even look at
+// where they come from). Each jest rule skips a file that imports Playwright.
+// Wrapped in place, so `jest` stays the object a consumer's own config registers.
+const PLAYWRIGHT_MODULES = new Set(['@playwright/test', 'playwright/test']);
+const importsPlaywright = ({ sourceCode }) =>
+  sourceCode.ast.body.some(
+    (node) =>
+      node.type === 'ImportDeclaration' &&
+      node.importKind !== 'type' &&
+      PLAYWRIGHT_MODULES.has(node.source.value),
+  );
+for (const [name, rule] of Object.entries(jest.rules)) {
+  jest.rules[name] = {
+    ...rule,
+    create: (context) =>
+      importsPlaywright(context) ? {} : rule.create(context),
+  };
+}
+
+// A rule that needs type information throws on a file without it. This config
+// gives only TypeScript files that information, yet lints Markdown, JSON, YAML
+// and JavaScript too, so a consumer override with no `files` stopped the whole
+// run. TypeScript files still throw: there it is a real configuration error.
+const TYPESCRIPT_FILE = /\.(?:[cm]?ts|tsx)$/u;
+// The plugin's rule map is read-only, so each rule object is changed in place.
+for (const rule of Object.values(tsPlugin.rules)) {
+  if (!rule.meta.docs?.requiresTypeChecking) {
+    continue;
+  }
+  const { create } = rule;
+  rule.create = (context) =>
+    TYPESCRIPT_FILE.test(context.filename) ||
+    context.sourceCode.parserServices?.program
+      ? create(context)
+      : {};
+}
+
+// Folders that tools fill on their own. ESLint does not read .gitignore, so a
+// browser or test run left hundreds of errors in files nobody wrote.
+export const toolOutputIgnores = [
+  '.angular',
+  '.cache',
+  '.netlify',
+  '.parcel-cache',
+  '.playwright-mcp',
+  '.svelte-kit',
+  '.turbo',
+  '.vercel',
+  '.wrangler',
+  'blob-report',
+  'playwright-report',
+  'storybook-static',
+  'test-results',
+].map((folder) => `**/${folder}/**`);
 
 // Global plugin registration — available to all config objects
 // No `files` restriction so plugins are accessible everywhere
@@ -142,6 +195,7 @@ export const baseConfig = {
           '**/testSetup.*',
           '**/vitest.config.*',
           '**/vite.config.*',
+          '**/electron.vite.config.*',
           '**/jest.config.*',
           '**/playwright.config.*',
           '**/cypress.config.*',
@@ -161,10 +215,9 @@ export const baseConfig = {
     'import-x/no-named-default': 'error',
     'import-x/no-namespace': 'error',
     'import-x/no-relative-packages': 'error',
-    'import-x/no-relative-parent-imports': [
-      'error',
-      { ignore: ['@/components', '@/utils', '@/types'] },
-    ],
+    // Off: `../core/index.js` is ordinary, and the only way to satisfy the rule
+    // is a path alias that neither Node nor tsc rewrites.
+    'import-x/no-relative-parent-imports': 'off',
     'import-x/no-self-import': 'error',
     'import-x/no-unresolved': [
       'error',
@@ -423,11 +476,6 @@ export const baseConfig = {
     'symbol-description': 'error',
 
     'unicorn/expiring-todo-comments': 'off',
-    'unicorn/no-array-for-each': 'off',
-    'unicorn/no-keyword-prefix': 'off',
-    'unicorn/no-null': 'off',
-    'unicorn/prefer-query-selector': 'off',
-    'unicorn/prefer-spread': 'off',
     'unicorn/filename-case': [
       'error',
       {
@@ -436,10 +484,15 @@ export const baseConfig = {
       },
     ],
     'unicorn/no-array-callback-reference': 'off',
+    'unicorn/no-array-for-each': 'off',
+    'unicorn/no-keyword-prefix': 'off',
+    'unicorn/no-null': 'off',
     'unicorn/no-useless-undefined': ['error', { checkArguments: true }],
     'unicorn/prefer-array-flat': ['error', { functions: ['flatten'] }],
     'unicorn/prefer-at': 'off',
     'unicorn/prefer-blob-reading-methods': 'error',
+    'unicorn/prefer-query-selector': 'off',
+    'unicorn/prefer-spread': 'off',
     'unicorn/prefer-string-replace-all': 'error',
     'unicorn/prefer-string-slice': 'error',
     'unicorn/prefer-type-error': 'error',
@@ -447,7 +500,7 @@ export const baseConfig = {
       'warn',
       {
         allowList: { e2e: true, params: true, props: true, ref: true },
-        ignore: [/e2e/],
+        ignore: [/e2e/u],
       },
     ],
     'unicorn/require-post-message-target-origin': 'error',

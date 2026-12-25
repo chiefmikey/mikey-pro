@@ -1,9 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import path from 'node:path';
 
 import { ESLint } from 'eslint';
 
-const rootDir = join(import.meta.dirname, '..');
+import { CORE, warmUp } from './warm-up.js';
+
+warmUp(CORE);
+
+const rootDir = path.join(import.meta.dirname, '..');
 
 const eslintConfigPkgs = [
   'eslint-config',
@@ -34,16 +38,16 @@ const frameworkConfigs = [
 
 function getConfigPkgJsonPath(pkgName) {
   if (pkgName === 'mikey-pro') {
-    return join(rootDir, 'configs', 'package.json');
+    return path.join(rootDir, 'configs', 'package.json');
   }
-  return join(rootDir, 'configs', pkgName, 'package.json');
+  return path.join(rootDir, 'configs', pkgName, 'package.json');
 }
 
 describe('Packaging & Publishing', () => {
   it('should not use import.meta.dirname to construct relative paths in published config files', () => {
     const filesToCheck = [
-      join(rootDir, 'configs', 'eslint-config', 'overrides.js'),
-      join(rootDir, 'configs', 'eslint-config', 'base-config.js'),
+      path.join(rootDir, 'configs', 'eslint-config', 'overrides.js'),
+      path.join(rootDir, 'configs', 'eslint-config', 'base-config.js'),
     ];
 
     for (const filePath of filesToCheck) {
@@ -86,7 +90,7 @@ describe('Packaging & Publishing', () => {
     // If prettier is not installed, the synckit worker hangs indefinitely with
     // no error output, causing ESLint to freeze for all consumers.
     // prettier must be declared so npm installs it for consumers.
-    const pkgJsonPath = join(
+    const pkgJsonPath = path.join(
       rootDir,
       'configs',
       'eslint-config',
@@ -104,7 +108,7 @@ describe('Packaging & Publishing', () => {
 
   it('should not use relative sibling package imports in framework configs', () => {
     for (const pkgName of frameworkConfigs) {
-      const indexPath = join(rootDir, 'configs', pkgName, 'index.js');
+      const indexPath = path.join(rootDir, 'configs', pkgName, 'index.js');
       const content = readFileSync(indexPath, 'utf8');
 
       // Relative imports like ../eslint-config/ break when installed in node_modules
@@ -122,7 +126,7 @@ describe('Packaging & Publishing', () => {
 
   it('should import base config from mikey-pro (not @mikey-pro/eslint-config) in framework configs', () => {
     for (const pkgName of frameworkConfigs) {
-      const indexPath = join(rootDir, 'configs', pkgName, 'index.js');
+      const indexPath = path.join(rootDir, 'configs', pkgName, 'index.js');
       const content = readFileSync(indexPath, 'utf8');
 
       // Framework configs should import from 'mikey-pro/eslint/*' not '@mikey-pro/eslint-config/*'
@@ -149,7 +153,7 @@ describe('Packaging & Publishing', () => {
 
   it('should only export recognized Prettier options', async () => {
     const { getSupportInfo } = await import('prettier');
-    const prettierConfigPath = join(
+    const prettierConfigPath = path.join(
       rootDir,
       'configs',
       'prettier-config',
@@ -165,11 +169,11 @@ describe('Packaging & Publishing', () => {
     // These top-level keys are meta-keys, not Prettier formatting options
     const metaKeys = new Set(['overrides', 'plugins']);
 
-    for (const key of Object.keys(prettierConfig)) {
-      if (metaKeys.has(key)) {
-        continue;
-      }
+    const optionKeys = Object.keys(prettierConfig).filter(
+      (key) => !metaKeys.has(key),
+    );
 
+    for (const key of optionKeys) {
       expect(
         validOptionNames.has(key),
         `Prettier config key "${key}" is not a recognized Prettier option`,
@@ -214,7 +218,7 @@ describe('Packaging & Publishing', () => {
 
   it('should not use detect for react version (ESLint 10 removed getFilename)', () => {
     const content = readFileSync(
-      join(rootDir, 'configs', 'eslint-config-react', 'index.js'),
+      path.join(rootDir, 'configs', 'eslint-config-react', 'index.js'),
       'utf8',
     );
     expect(content).not.toContain("version: 'detect'");
@@ -236,7 +240,7 @@ describe('Packaging & Publishing', () => {
 
     const eslintConfigPkgJson = JSON.parse(
       readFileSync(
-        join(rootDir, 'configs', 'eslint-config', 'package.json'),
+        path.join(rootDir, 'configs', 'eslint-config', 'package.json'),
         'utf8',
       ),
     );
@@ -251,7 +255,7 @@ describe('Packaging & Publishing', () => {
     );
 
     // Determine the installed ESLint version — may be hoisted to root node_modules
-    const eslintPkgJsonPathLocal = join(
+    const eslintPkgJsonPathLocal = path.join(
       rootDir,
       'configs',
       'eslint-config',
@@ -259,7 +263,7 @@ describe('Packaging & Publishing', () => {
       'eslint',
       'package.json',
     );
-    const eslintPkgJsonPathRoot = join(
+    const eslintPkgJsonPathRoot = path.join(
       rootDir,
       'node_modules',
       'eslint',
@@ -272,7 +276,7 @@ describe('Packaging & Publishing', () => {
       readFileSync(eslintPkgJsonPath, 'utf8'),
     ).version;
 
-    const pluginNodeModulesDir = join(
+    const pluginNodeModulesDir = path.join(
       rootDir,
       'configs',
       'eslint-config',
@@ -280,41 +284,36 @@ describe('Packaging & Publishing', () => {
     );
 
     for (const pluginName of pluginsToCheck) {
-      const pluginPkgJsonPath = join(
+      const pluginPkgJsonPath = path.join(
         pluginNodeModulesDir,
         pluginName,
         'package.json',
       );
 
-      if (!existsSync(pluginPkgJsonPath)) {
-        // Plugin may be hoisted to root node_modules; skip if not found locally
-        continue;
+      // A plugin not found locally may be hoisted to root node_modules, and one
+      // without an eslint peer dep has nothing to check.
+      const peerEslintRange = existsSync(pluginPkgJsonPath)
+        ? JSON.parse(readFileSync(pluginPkgJsonPath, 'utf8')).peerDependencies
+            ?.eslint
+        : undefined;
+
+      if (peerEslintRange) {
+        const satisfies = semver.satisfies(eslintVersion, peerEslintRange);
+
+        if (!satisfies && knownExceptions.has(pluginName)) {
+          // Known mismatch — log for visibility but do not fail
+          console.warn(
+            `[peer dep warning] ${pluginName} declares eslint peer "${peerEslintRange}" ` +
+              `but ESLint ${eslintVersion} is installed. ` +
+              `This plugin is a known exception and works correctly at runtime.`,
+          );
+        } else {
+          expect(
+            satisfies,
+            `${pluginName} peer dep "eslint": "${peerEslintRange}" is not satisfied by installed ESLint ${eslintVersion}`,
+          ).toBe(true);
+        }
       }
-
-      const pluginPkgJson = JSON.parse(readFileSync(pluginPkgJsonPath, 'utf8'));
-      const peerEslintRange = pluginPkgJson.peerDependencies?.eslint;
-
-      if (!peerEslintRange) {
-        // No ESLint peer dep declared — nothing to check
-        continue;
-      }
-
-      const satisfies = semver.satisfies(eslintVersion, peerEslintRange);
-
-      if (!satisfies && knownExceptions.has(pluginName)) {
-        // Known mismatch — log for visibility but do not fail
-        console.warn(
-          `[peer dep warning] ${pluginName} declares eslint peer "${peerEslintRange}" ` +
-            `but ESLint ${eslintVersion} is installed. ` +
-            `This plugin is a known exception and works correctly at runtime.`,
-        );
-        continue;
-      }
-
-      expect(
-        satisfies,
-        `${pluginName} peer dep "eslint": "${peerEslintRange}" is not satisfied by installed ESLint ${eslintVersion}`,
-      ).toBe(true);
     }
   });
 
@@ -323,7 +322,12 @@ describe('Packaging & Publishing', () => {
     // comments for genuine edge cases. This test verifies that inline disable
     // comments ARE respected (suppress rules as intended).
     const eslint = new ESLint({
-      overrideConfigFile: join(rootDir, 'configs', 'eslint-config', 'index.js'),
+      overrideConfigFile: path.join(
+        rootDir,
+        'configs',
+        'eslint-config',
+        'index.js',
+      ),
     });
 
     const results = await eslint.lintText(
@@ -377,13 +381,13 @@ describe('Packaging & Publishing', () => {
   it('should have exports map entries that resolve to existing files in mikey-pro', () => {
     const pkgJsonPath = getConfigPkgJsonPath('mikey-pro');
     const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
-    const configsDir = join(rootDir, 'configs');
+    const configsDir = path.join(rootDir, 'configs');
 
     for (const [exportPath, mapping] of Object.entries(pkgJson.exports)) {
       const target = typeof mapping === 'string' ? mapping : mapping.import;
 
       expect(
-        existsSync(join(configsDir, target)),
+        existsSync(path.join(configsDir, target)),
         `mikey-pro exports "${exportPath}" → "${target}" but the file does not exist`,
       ).toBe(true);
     }

@@ -1,27 +1,28 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
+import prettierConfigModule from '@mikey-pro/prettier-config';
 import { ESLint } from 'eslint';
 import { format } from 'prettier';
 import { describe, expect, it } from 'vitest';
 
-import prettierConfigModule from '@mikey-pro/prettier-config';
+import { EVERY_CONFIG, warmUp } from './warm-up.js';
 
-const __filename = import.meta.filename;
+warmUp(...EVERY_CONFIG);
+
 const __dirname = import.meta.dirname;
-const rootDir = join(__dirname, '..');
-const testFilesDir = join(rootDir, 'test-files');
+const rootDir = path.join(__dirname, '..');
+const testFilesDir = path.join(rootDir, 'test-files');
 const prettierConfig = prettierConfigModule.default || prettierConfigModule;
 
 describe('End-to-End Integration Tests', () => {
   describe('JavaScript + TypeScript Workflow', () => {
     it('should lint and format JavaScript files in sequence', async () => {
-      const configPath = join(rootDir, 'eslint.config.js');
+      const configPath = path.join(rootDir, 'eslint.config.js');
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test.js');
+      const testFile = path.join(testFilesDir, 'test.js');
 
       // Lint
       const lintResults = await eslint.lintFiles([testFile]);
@@ -33,7 +34,7 @@ describe('End-to-End Integration Tests', () => {
       expect(fatalErrors.length).toBe(0);
 
       // Format
-      const content = readFileSync(testFile, 'utf-8');
+      const content = readFileSync(testFile, 'utf8');
       const formatted = await format(content, {
         ...prettierConfig,
         parser: 'babel',
@@ -44,11 +45,11 @@ describe('End-to-End Integration Tests', () => {
     });
 
     it('should lint and format TypeScript files in sequence', async () => {
-      const configPath = join(rootDir, 'eslint.config.js');
+      const configPath = path.join(rootDir, 'eslint.config.js');
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test.ts');
+      const testFile = path.join(testFilesDir, 'test.ts');
 
       // Lint
       const lintResults = await eslint.lintFiles([testFile]);
@@ -60,7 +61,7 @@ describe('End-to-End Integration Tests', () => {
       expect(fatalErrors.length).toBe(0);
 
       // Format
-      const content = readFileSync(testFile, 'utf-8');
+      const content = readFileSync(testFile, 'utf8');
       const formatted = await format(content, {
         ...prettierConfig,
         parser: 'typescript',
@@ -73,7 +74,7 @@ describe('End-to-End Integration Tests', () => {
 
   describe('Framework-Specific Workflows', () => {
     it('should lint React files without breaking', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-react',
@@ -82,7 +83,7 @@ describe('End-to-End Integration Tests', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-react.jsx');
+      const testFile = path.join(testFilesDir, 'test-react.jsx');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -93,7 +94,7 @@ describe('End-to-End Integration Tests', () => {
     });
 
     it('should lint Vue files without breaking', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-vue',
@@ -102,7 +103,7 @@ describe('End-to-End Integration Tests', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-vue.vue');
+      const testFile = path.join(testFilesDir, 'test-vue.vue');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -113,7 +114,7 @@ describe('End-to-End Integration Tests', () => {
     });
 
     it('should lint Svelte files without breaking', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-svelte',
@@ -122,7 +123,7 @@ describe('End-to-End Integration Tests', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-svelte.svelte');
+      const testFile = path.join(testFilesDir, 'test-svelte.svelte');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -133,7 +134,7 @@ describe('End-to-End Integration Tests', () => {
     });
 
     it('should lint Angular files without breaking', async () => {
-      const configPath = join(
+      const configPath = path.join(
         rootDir,
         'configs',
         'eslint-config-angular',
@@ -142,7 +143,7 @@ describe('End-to-End Integration Tests', () => {
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const testFile = join(testFilesDir, 'test-angular.ts');
+      const testFile = path.join(testFilesDir, 'test-angular.ts');
       const results = await eslint.lintFiles([testFile]);
 
       expect(results.length).toBeGreaterThan(0);
@@ -155,16 +156,16 @@ describe('End-to-End Integration Tests', () => {
 
   describe('Multiple File Types Workflow', () => {
     it('should handle multiple file types in one linting session', async () => {
-      const configPath = join(rootDir, 'eslint.config.js');
+      const configPath = path.join(rootDir, 'eslint.config.js');
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
       const testFiles = [
-        join(testFilesDir, 'test.js'),
-        join(testFilesDir, 'test.ts'),
-        join(testFilesDir, 'test.json'),
-        join(testFilesDir, 'test.yaml'),
-        join(testFilesDir, 'test.md'),
+        path.join(testFilesDir, 'test.js'),
+        path.join(testFilesDir, 'test.ts'),
+        path.join(testFilesDir, 'test.json'),
+        path.join(testFilesDir, 'test.yaml'),
+        path.join(testFilesDir, 'test.md'),
       ];
       const results = await eslint.lintFiles(testFiles);
 
@@ -180,11 +181,11 @@ describe('End-to-End Integration Tests', () => {
 
   describe('Error Handling', () => {
     it('should handle invalid file paths gracefully', async () => {
-      const configPath = join(rootDir, 'eslint.config.js');
+      const configPath = path.join(rootDir, 'eslint.config.js');
       const eslint = new ESLint({
         overrideConfigFile: configPath,
       });
-      const invalidFile = join(testFilesDir, 'nonexistent.js');
+      const invalidFile = path.join(testFilesDir, 'nonexistent.js');
 
       // ESLint throws an error for invalid file paths, which is expected behavior
       await expect(eslint.lintFiles([invalidFile])).rejects.toThrow();

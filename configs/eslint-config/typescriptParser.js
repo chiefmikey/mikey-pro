@@ -7,23 +7,30 @@
 // every type-aware rule still runs on it. Those programs share what they can:
 // per tsconfig, the parsed sources and the previous program.
 
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import {
   parseForESLint as typescriptEslintParser_parseForESLint,
   version,
 } from '@typescript-eslint/parser';
-import ts from 'typescript';
 
-// The parser's two wordings (one tsconfig, several tsconfigs).
+import { projectsOf } from './typescriptProject.js';
+
+// The rules read the program with the `typescript` the parser resolves, so build
+// it with that one. This package's own dependency can be another major (a
+// project on TypeScript 6 beside a nested 5.9), which crashes rules or has them
+// report things that are not there.
+const require = createRequire(import.meta.url);
+const ts = createRequire(require.resolve('@typescript-eslint/parser'))(
+  'typescript',
+);
+
+// The parser's three wordings (one tsconfig, several, one with references).
 const NOT_INCLUDED =
-  /(?:that TSConfig does not include this file|none of those TSConfigs include this file)/u;
+  /(?:that TSConfig does not include this file|none of those TSConfigs include this file|uses project "references" and doesn't include)/u;
 
-const compilerSettings = (filePath) => {
-  const configFile = ts.findConfigFile(
-    path.dirname(filePath),
-    ts.sys.fileExists,
-  );
+const parseConfig = (configFile) => {
   const { config } = ts.readConfigFile(configFile, ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(
     config,
@@ -32,6 +39,19 @@ const compilerSettings = (filePath) => {
     undefined,
     configFile,
   );
+  return { configFile, parsed };
+};
+
+// A solution-style tsconfig has no compiler options of its own, so take those of
+// the referenced config that includes the file, else of the first one.
+const compilerSettings = (filePath) => {
+  const configs = projectsOf(
+    ts.findConfigFile(path.dirname(filePath), ts.sys.fileExists),
+  ).map(parseConfig);
+  const { configFile, parsed } =
+    configs.find((entry) =>
+      entry.parsed.fileNames.some((name) => path.resolve(name) === filePath),
+    ) ?? configs[0];
   return {
     configFile,
     // Ambient declarations (`declare global`, `*.svg` modules) still apply.
@@ -118,4 +138,14 @@ export const typescriptParser = {
     version,
   },
   parseForESLint,
+};
+
+// For a component's `lang="ts"` script block (Vue, Svelte), which allows no
+// JSX: there `<T>(value: T)` is a generic and not a tag
+export const typescriptScriptParser = {
+  parseForESLint: (code, options) =>
+    parseForESLint(code, {
+      ...options,
+      ecmaFeatures: { ...options.ecmaFeatures, jsx: false },
+    }),
 };
