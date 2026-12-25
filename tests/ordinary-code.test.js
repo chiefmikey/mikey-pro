@@ -84,6 +84,10 @@ export const { name } = options;
     'test-results/run/error-context.md',
     'apps/web/.svelte-kit/generated/root.js',
     '.wrangler/tmp/bundle.js',
+    '.venv/lib/python3.14/site-packages/pkg/static/app.js',
+    '.venv-build/lib/python3.14/site-packages/pkg/README.md',
+    'services/api/venv/share/doc/notes.md',
+    '.tox/py314/tmp/data.json',
   ])('ignores the tool output %s', async (file) => {
     await expect(
       eslint.isPathIgnored(path.join(import.meta.dirname, '..', file)),

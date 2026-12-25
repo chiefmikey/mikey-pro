@@ -80,13 +80,18 @@ export const toolOutputIgnores = [
   '.parcel-cache',
   '.playwright-mcp',
   '.svelte-kit',
+  '.tox',
   '.turbo',
+  '.venv*',
   '.vercel',
   '.wrangler',
   'blob-report',
   'playwright-report',
+  // Any Python environment, whatever its folder is called, keeps packages here.
+  'site-packages',
   'storybook-static',
   'test-results',
+  'venv',
 ].map((folder) => `**/${folder}/**`);
 
 // Global plugin registration — available to all config objects
