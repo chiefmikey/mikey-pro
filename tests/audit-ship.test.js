@@ -172,8 +172,8 @@ describe('a slow machine and a second run', () => {
   });
 
   it('marks a command it stopped for time', async () => {
-    const stopped = await attempt(os.tmpdir(), 'sleep', ['20'], 0.001);
-    const failed = await attempt(os.tmpdir(), 'false', []);
+    const stopped = await attempt(os.tmpdir(), ['sleep', '20'], 0.001);
+    const failed = await attempt(os.tmpdir(), ['false']);
 
     expect([stopped.code, stopped.timedOut]).toStrictEqual([124, true]);
     expect([failed.code, failed.timedOut]).toStrictEqual([1, false]);
@@ -409,6 +409,40 @@ describe('audit-ship with a pickup plan', () => {
     const { stdout } = ship('verify');
 
     expect(stdout).toContain('ok   broken lint did not run: Error: boom\n');
+  }, 300_000);
+
+  it('runs the checks of a repo with no CI and holds what now fails', async () => {
+    const check =
+      "process.exit(require('mikey-pro/package.json').version === '10.3.4' ? 0 : 1)";
+    await project(base, 'checked', {
+      manifest: { scripts: { test: `node -e "${check}"` } },
+    });
+    await writeJson(path.join(out, 'plan.json'), planOf('checked'));
+    await writeJson(path.join(out, 'recipes.json'), {
+      'checked/package-lock.json': move,
+    });
+
+    const { stdout } = ship('verify');
+
+    expect(stdout).toContain(
+      'HELD checked package-lock.json: test now fails\n',
+    );
+  }, 300_000);
+
+  it('fast-forwards a repo with no remote, which needs no pull request', async () => {
+    await writeJson(path.join(out, 'plan.json'), planOf('app'));
+
+    const { stdout } = ship('open');
+
+    expect(stdout).toBe('ok   app\n');
+    expect(git(path.join(base, 'app'), 'log', '-1', '--format=%s')).toBe(
+      'chore(deps): move mikey-pro to 10.3.21\n',
+    );
+
+    const state = ship('status');
+
+    expect(state.stdout).toBe('0 of 0 merged\n');
+    expect(state.status).toBe(1);
   }, 300_000);
 });
 

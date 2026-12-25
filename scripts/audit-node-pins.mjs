@@ -16,7 +16,9 @@ const PIN_FILE =
   /(?:^|\/)(?:\.(?:gitea|github)\/workflows\/[^/]+\.ya?ml|Dockerfile[^/]*|\.nvmrc|\.node-version)$/u;
 const VERSION = String.raw`v?(\d+(?:\.(?:\d+|x))*)`;
 const PIN_PATTERNS = [
+  // eslint-disable-next-line security/detect-non-literal-regexp -- built from the constant VERSION pattern, never from input
   new RegExp(String.raw`node-version:\s*['"]?${VERSION}`, 'gu'),
+  // eslint-disable-next-line security/detect-non-literal-regexp -- built from the constant VERSION pattern, never from input
   new RegExp(
     String.raw`(?:^FROM(?:\s+--\S+)?\s+|(?:image|container):\s*['"]?)(?:\S*/)?node:${VERSION}`,
     'gmu',
@@ -26,10 +28,12 @@ const PIN_PATTERNS = [
 /** The Node versions `file` asks for. */
 export const nodePins = (file, text) => {
   if (/(?:^|\/)\.(?:nvmrc|node-version)$/u.test(file)) {
+    // eslint-disable-next-line security/detect-non-literal-regexp -- built from the constant VERSION pattern, never from input
     const version = new RegExp(`^${VERSION}$`, 'u').exec(text.trim())?.[1];
     return version ? [version] : [];
   }
   const listed = [...text.matchAll(/node-version:\s*\[([^\]]*)\]/gu)].flatMap(
+    // eslint-disable-next-line security/detect-unsafe-regex -- linear: no two repeats can match the same text
     ([, list]) => list.match(/\d+(?:\.(?:\d+|x))*/gu) ?? [],
   );
   const single = PIN_PATTERNS.flatMap((pattern) =>

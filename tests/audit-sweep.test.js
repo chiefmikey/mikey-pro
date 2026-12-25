@@ -6,7 +6,12 @@ import path from 'node:path';
 
 import { upgradeSpecs } from '../scripts/audit-fix.mjs';
 import { problems } from '../scripts/audit-ship.mjs';
-import { exitCode, summarizeAudit, sweep } from '../scripts/audit-sweep.mjs';
+import {
+  exitCode,
+  format,
+  summarizeAudit,
+  sweep,
+} from '../scripts/audit-sweep.mjs';
 
 const advisory = (severity) => ({ severity, url: `https://ghsa/${severity}` });
 
@@ -86,8 +91,10 @@ describe('upgradeSpecs', () => {
     const specs = upgradeSpecs(
       manifest,
       ['@mikey-pro/eslint-config', 'vitest'],
-      [true, { name: 'vitest', version: '5.1.2' }],
-      () => '10.3.20',
+      {
+        fixes: [true, { name: 'vitest', version: '5.1.2' }],
+        latest: () => '10.3.20',
+      },
     );
 
     expect(specs.toSorted()).toStrictEqual([
@@ -104,10 +111,16 @@ describe('upgradeSpecs', () => {
     const fixes = [{ name: 'next-auth', version: '4.24.15' }];
 
     expect(
-      upgradeSpecs(beta, ['next-auth'], fixes, () => '4.24.15'),
+      upgradeSpecs(beta, ['next-auth'], {
+        fixes,
+        latest: () => '4.24.15',
+      }),
     ).toStrictEqual([]);
     expect(
-      upgradeSpecs(beta, ['next-auth'], fixes, () => '5.1.0'),
+      upgradeSpecs(beta, ['next-auth'], {
+        fixes,
+        latest: () => '5.1.0',
+      }),
     ).toStrictEqual(['next-auth@^5.1.0']);
   });
 });
@@ -195,5 +208,24 @@ describe('sweep', () => {
 
     expect(results[0].lockfiles[0].error).toBe('offline');
     expect(exitCode(results)).toBe(2);
+  });
+});
+
+describe('format', () => {
+  it('lists what was not audited and counts only what was', () => {
+    const finding = { direct: ['b'], name: 'a', versions: ['1.0.0'] };
+    const lockfiles = [
+      { findings: [finding], lockfile: 'package-lock.json' },
+      { error: 'no manifest', lockfile: 'web/package-lock.json' },
+    ];
+
+    expect(format([{ lockfiles, repo: 'app', stale: true }])).toBe(
+      [
+        'STALE app: no remote answered, read a local copy',
+        'app/package-lock.json: a@1.0.0 via b',
+        'UNAUDITED app/web/package-lock.json: no manifest',
+        '1 lockfiles audited in 1 repos',
+      ].join('\n'),
+    );
   });
 });

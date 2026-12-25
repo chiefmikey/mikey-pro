@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import mikeyProConfig from '../configs/eslint-config/index.js';
 import { parseForESLint } from '../configs/eslint-config/typescriptParser.js';
-
 import { CORE, warmUp } from './warm-up.js';
 
 warmUp(CORE);

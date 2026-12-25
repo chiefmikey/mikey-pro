@@ -119,10 +119,8 @@ const resolveLocked = (packages, from, name) => {
   }
 };
 
-// The dependencies the root and workspaces declare that pull in `nodes`. Read
-// from the lockfile: npm's own `effects` edges stop short on nested copies.
-const directDependencies = (lock, nodes) => {
-  const packages = lock.packages ?? {};
+// Who requires each lockfile entry, and whether that is the root or a workspace.
+const dependentsOf = (packages) => {
   const dependents = new Map();
   for (const [from, entry] of Object.entries(packages)) {
     const own = !from.includes('node_modules/');
@@ -142,16 +140,21 @@ const directDependencies = (lock, nodes) => {
       }
     }
   }
+  return dependents;
+};
+
+// The dependencies the root and workspaces declare that pull in `nodes`. Read
+// from the lockfile: npm's own `effects` edges stop short on nested copies.
+const directDependencies = (lock, nodes) => {
+  const dependents = dependentsOf(lock.packages ?? {});
   const seen = new Set();
   const direct = new Set();
   const queue = [...nodes];
   while (queue.length > 0) {
     const node = queue.pop();
-    if (seen.has(node)) {
-      continue;
-    }
+    const fresh = !seen.has(node);
     seen.add(node);
-    for (const { from, name, own } of dependents.get(node) ?? []) {
+    for (const { from, name, own } of (fresh && dependents.get(node)) || []) {
       if (own) {
         direct.add(name);
       } else {
@@ -206,7 +209,7 @@ export const npmAudit = async (directory) => {
   }
 };
 
-const auditLockfile = async (repo, reference, lockPath, options) => {
+const auditLockfile = async ({ reference, repo }, lockPath, options) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'audit-sweep-'));
   try {
     const manifestPath = path.posix.join(
@@ -272,7 +275,7 @@ export const auditRepo = async (repo, options) => {
     const locks = await listLockfiles(repo, reference);
     for (const lockPath of locks) {
       result.lockfiles.push(
-        await auditLockfile(repo, reference, lockPath, options),
+        await auditLockfile({ reference, repo }, lockPath, options),
       );
     }
   } catch (error) {
@@ -329,6 +332,17 @@ export const exitCode = (results) => {
   return unaudited ? 2 : 0;
 };
 
+const lockfileLines = (repo, { error, findings, lockfile }) => {
+  const where = `${repo}/${lockfile}`;
+  if (error) {
+    return [`UNAUDITED ${where}: ${error}`];
+  }
+  return findings.map(
+    (finding) =>
+      `${where}: ${finding.name}@${finding.versions.join(',')} via ${finding.direct.join(',')}`,
+  );
+};
+
 export const format = (results) => {
   const lines = [];
   let audited = 0;
@@ -339,18 +353,9 @@ export const format = (results) => {
     if (result.stale) {
       lines.push(`STALE ${result.repo}: no remote answered, read a local copy`);
     }
-    for (const { error, findings, lockfile } of result.lockfiles) {
-      const where = `${result.repo}/${lockfile}`;
-      if (error) {
-        lines.push(`UNAUDITED ${where}: ${error}`);
-        continue;
-      }
-      audited++;
-      for (const finding of findings) {
-        lines.push(
-          `${where}: ${finding.name}@${finding.versions.join(',')} via ${finding.direct.join(',')}`,
-        );
-      }
+    for (const lock of result.lockfiles) {
+      audited += lock.error ? 0 : 1;
+      lines.push(...lockfileLines(result.repo, lock));
     }
   }
   lines.push(`${audited} lockfiles audited in ${results.length} repos`);
