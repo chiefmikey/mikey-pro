@@ -47,6 +47,24 @@ for (const [name, rule] of Object.entries(jest.rules)) {
   };
 }
 
+// A rule that needs type information throws on a file without it. This config
+// gives only TypeScript files that information, yet lints Markdown, JSON, YAML
+// and JavaScript too, so a consumer override with no `files` stopped the whole
+// run. TypeScript files still throw: there it is a real configuration error.
+const TYPESCRIPT_FILE = /\.(?:[cm]?ts|tsx)$/u;
+// The plugin's rule map is read-only, so each rule object is changed in place.
+for (const rule of Object.values(tsPlugin.rules)) {
+  if (!rule.meta.docs?.requiresTypeChecking) {
+    continue;
+  }
+  const { create } = rule;
+  rule.create = (context) =>
+    TYPESCRIPT_FILE.test(context.filename) ||
+    context.sourceCode.parserServices?.program
+      ? create(context)
+      : {};
+}
+
 // Global plugin registration — available to all config objects
 // No `files` restriction so plugins are accessible everywhere
 export const globalPlugins = {
