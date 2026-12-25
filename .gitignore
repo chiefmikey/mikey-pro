@@ -102,3 +102,6 @@ temp/
 # Python build artifacts
 dist/
 *.egg-info/
+
+# Operator directive stays private (this repo is public); see docs/shiftop-charter.md
+docs/MASTER-DIRECTIVE.md
