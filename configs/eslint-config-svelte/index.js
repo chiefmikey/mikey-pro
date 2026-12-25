@@ -1,7 +1,11 @@
 // Modern Svelte ESLint configuration for Mikey Pro
 import svelte from 'eslint-plugin-svelte';
 import tsParser from '@typescript-eslint/parser';
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import svelteParser from 'svelte-eslint-parser';
 
@@ -57,6 +61,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

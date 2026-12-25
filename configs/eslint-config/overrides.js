@@ -621,6 +621,26 @@ export const compatNodeScripts = {
   },
 };
 
+// Vite bundles its own config files and replaces `__dirname` in them, so it
+// works there even in an ES module.
+export const viteConfigs = {
+  files: ['**/{vite,vitest,electron.vite}.config.{js,mjs,cjs,ts,mts,cts}'],
+  rules: {
+    'unicorn/prefer-module': 'off',
+  },
+};
+
+// A typed fixture has to carry every property of its type, read or not.
+export const testFixtures = {
+  files: [
+    `**/*.{test,spec}.${CODE_EXTENSIONS}`,
+    `**/{test,tests,__tests__,__mocks__,e2e}/**/*.${CODE_EXTENSIONS}`,
+  ],
+  rules: {
+    'unicorn/no-unused-properties': 'off',
+  },
+};
+
 // Export all overrides
 export const baseOverrides = [
   ts,
@@ -641,4 +661,6 @@ export const baseOverrides = [
   cypressConfig,
   compatNodeCode,
   compatNodeScripts,
+  viteConfigs,
+  testFixtures,
 ];

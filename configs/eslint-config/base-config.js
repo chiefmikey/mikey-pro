@@ -65,6 +65,24 @@ for (const rule of Object.values(tsPlugin.rules)) {
       : {};
 }
 
+// Folders that tools fill on their own. ESLint does not read .gitignore, so a
+// browser or test run left hundreds of errors in files nobody wrote.
+export const toolOutputIgnores = [
+  '.angular',
+  '.cache',
+  '.netlify',
+  '.parcel-cache',
+  '.playwright-mcp',
+  '.svelte-kit',
+  '.turbo',
+  '.vercel',
+  '.wrangler',
+  'blob-report',
+  'playwright-report',
+  'storybook-static',
+  'test-results',
+].map((folder) => `**/${folder}/**`);
+
 // Global plugin registration — available to all config objects
 // No `files` restriction so plugins are accessible everywhere
 export const globalPlugins = {
@@ -177,6 +195,7 @@ export const baseConfig = {
           '**/testSetup.*',
           '**/vitest.config.*',
           '**/vite.config.*',
+          '**/electron.vite.config.*',
           '**/jest.config.*',
           '**/playwright.config.*',
           '**/cypress.config.*',
@@ -196,10 +215,9 @@ export const baseConfig = {
     'import-x/no-named-default': 'error',
     'import-x/no-namespace': 'error',
     'import-x/no-relative-packages': 'error',
-    'import-x/no-relative-parent-imports': [
-      'error',
-      { ignore: ['@/components', '@/utils', '@/types'] },
-    ],
+    // Off: `../core/index.js` is ordinary, and the only way to satisfy the rule
+    // is a path alias that neither Node nor tsc rewrites.
+    'import-x/no-relative-parent-imports': 'off',
     'import-x/no-self-import': 'error',
     'import-x/no-unresolved': [
       'error',

@@ -1,7 +1,7 @@
 // Modern ESLint 10 configuration for Mikey Pro
 // Ultimate coding style guide for excellence
 
-import { baseConfig, globalPlugins } from './base-config.js';
+import { baseConfig, globalPlugins, toolOutputIgnores } from './base-config.js';
 import { baseOverrides } from './overrides.js';
 
 // Global ignores — files excluded from all linting
@@ -17,6 +17,7 @@ const globalIgnores = {
     '**/.vite/**/*',
     '**/build/**/*',
     '**/out/**/*',
+    ...toolOutputIgnores,
     '*.properties',
     '*.cclibs',
     '*.svg',

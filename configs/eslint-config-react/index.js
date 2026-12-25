@@ -4,7 +4,11 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactPerf from 'eslint-plugin-react-perf';
 import reactRefresh from 'eslint-plugin-react-refresh';
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 
 // React-specific configuration
@@ -242,6 +246,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

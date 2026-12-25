@@ -2,7 +2,11 @@
 import angular from '@angular-eslint/eslint-plugin';
 import angularTemplate from '@angular-eslint/eslint-plugin-template';
 import angularTemplateParser from '@angular-eslint/template-parser';
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import { typescriptParser } from 'mikey-pro/eslint/typescriptParser.js';
 import { typescriptProject } from 'mikey-pro/eslint/typescriptProject.js';
@@ -113,6 +117,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',

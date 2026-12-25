@@ -17,6 +17,22 @@ const config = {
     '**/*.ts',
     '**/*.json',
     '**/*.pi',
+    // Folders that tools fill on their own. Stylelint resolves a relative glob
+    // from this file's own folder, which in a consumer is under node_modules, so
+    // these start at the filesystem root to reach the project.
+    '/**/.angular/**',
+    '/**/.cache/**',
+    '/**/.netlify/**',
+    '/**/.parcel-cache/**',
+    '/**/.playwright-mcp/**',
+    '/**/.svelte-kit/**',
+    '/**/.turbo/**',
+    '/**/.vercel/**',
+    '/**/.wrangler/**',
+    '/**/blob-report/**',
+    '/**/playwright-report/**',
+    '/**/storybook-static/**',
+    '/**/test-results/**',
   ],
   plugins: [
     'stylelint-scss',

@@ -1,6 +1,10 @@
 // Modern Vue ESLint configuration for Mikey Pro
 import vue from 'eslint-plugin-vue';
-import { baseConfig, globalPlugins } from 'mikey-pro/eslint/base-config.js';
+import {
+  baseConfig,
+  globalPlugins,
+  toolOutputIgnores,
+} from 'mikey-pro/eslint/base-config.js';
 import { baseOverrides } from 'mikey-pro/eslint/overrides.js';
 import vueParser from 'vue-eslint-parser';
 
@@ -114,6 +118,7 @@ export default [
       '**/.vite/**/*',
       '**/build/**/*',
       '**/out/**/*',
+      ...toolOutputIgnores,
       '*.properties',
       '*.cclibs',
       '*.svg',
