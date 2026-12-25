@@ -139,3 +139,13 @@ export const typescriptParser = {
   },
   parseForESLint,
 };
+
+// For a component's `lang="ts"` script block (Vue, Svelte), which allows no
+// JSX: there `<T>(value: T)` is a generic and not a tag
+export const typescriptScriptParser = {
+  parseForESLint: (code, options) =>
+    parseForESLint(code, {
+      ...options,
+      ecmaFeatures: { ...options.ecmaFeatures, jsx: false },
+    }),
+};

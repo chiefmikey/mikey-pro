@@ -45,6 +45,14 @@ describe('Svelte components with lang="ts"', () => {
     ).toStrictEqual([]);
   });
 
+  it('parses a generic arrow function', async () => {
+    const messages = await lint(
+      '<script lang="ts">\n  const pick = <T>(value: T): T => value;\n</script>\n\n<p>{pick(1)}</p>\n',
+    );
+
+    expect(messages.filter((message) => message.fatal)).toStrictEqual([]);
+  });
+
   it('still parses plain JavaScript components', async () => {
     const messages = await lint(
       '<script>\n  const name = 1;\n</script>\n\n<p>{name}</p>\n',
