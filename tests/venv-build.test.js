@@ -20,6 +20,8 @@ const git = (cwd, ...arguments_) =>
       '-c',
       'maintenance.auto=false',
       '-c',
+      'gc.auto=0',
+      '-c',
       'core.hooksPath=/dev/null',
       ...arguments_,
     ],
