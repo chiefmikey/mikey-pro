@@ -399,6 +399,8 @@ describe(
   { timeout: 30_000 },
   () => {
     let consumerDir;
+    let jsResults;
+    let tsResults;
     let tgzPath;
 
     beforeAll(async () => {
@@ -481,6 +483,15 @@ describe(
         'prettier',
         '"typescript@~6.0"',
       );
+
+      // Linted here: the first run loads every plugin, which on a busy machine
+      // takes longer than a test's limit.
+      jsResults = runESLintInConsumer(consumerDir, 'test.js', {
+        timeout: HOOK_TIMEOUT,
+      });
+      tsResults = runESLintInConsumer(consumerDir, 'test.ts', {
+        timeout: HOOK_TIMEOUT,
+      });
     }, HOOK_TIMEOUT);
 
     afterAll(() => {
@@ -535,9 +546,7 @@ console.log(JSON.stringify({ ok: true, entries: config.length }));
     });
 
     it('lints a JS file with no fatal errors and fires no-var rule', () => {
-      const results = runESLintInConsumer(consumerDir, 'test.js', {
-        timeout: 60_000,
-      });
+      const results = jsResults;
 
       expect(results).toHaveLength(1);
 
@@ -558,9 +567,7 @@ console.log(JSON.stringify({ ok: true, entries: config.length }));
     });
 
     it('lints a TS file with no fatal errors', () => {
-      const results = runESLintInConsumer(consumerDir, 'test.ts', {
-        timeout: 60_000,
-      });
+      const results = tsResults;
 
       expect(results).toHaveLength(1);
 
@@ -582,6 +589,7 @@ describe(
   { timeout: 30_000 },
   () => {
     let consumerDir;
+    let jsResults;
     let tgzPath;
 
     beforeAll(async () => {
@@ -644,6 +652,12 @@ describe(
         ...JS_NON_TEST_FILES,
         ...TS_NON_TEST_FILES,
       ]);
+
+      // Linted here: the first run loads every plugin, which on a busy machine
+      // takes longer than a test's limit.
+      jsResults = runESLintInConsumer(consumerDir, 'test.js', {
+        timeout: HOOK_TIMEOUT,
+      });
     }, HOOK_TIMEOUT);
 
     afterAll(() => {
@@ -722,9 +736,7 @@ console.log(JSON.stringify(checks));
     });
 
     it('lints a JS file with no fatal errors and fires no-var rule', () => {
-      const results = runESLintInConsumer(consumerDir, 'test.js', {
-        timeout: 60_000,
-      });
+      const results = jsResults;
 
       expect(results).toHaveLength(1);
 
@@ -793,6 +805,7 @@ describe(
   { timeout: 30_000 },
   () => {
     let consumerDir;
+    let jsxResults;
     let mikeyProTgzPath;
     let reactTgzPath;
 
@@ -847,6 +860,12 @@ describe(
         ...REACT_TEST_FILES,
         ...REACT_NON_TEST_FILES,
       ]);
+
+      // Linted here: the first run loads every plugin, which on a busy machine
+      // takes longer than a test's limit.
+      jsxResults = runESLintInConsumer(consumerDir, 'App.jsx', {
+        timeout: HOOK_TIMEOUT,
+      });
     }, HOOK_TIMEOUT);
 
     afterAll(() => {
@@ -903,9 +922,7 @@ console.log(JSON.stringify({ ok: true, entries: config.length, hasReact }));
     });
 
     it('lints a JSX file with no fatal errors', () => {
-      const results = runESLintInConsumer(consumerDir, 'App.jsx', {
-        timeout: 60_000,
-      });
+      const results = jsxResults;
 
       expect(results).toHaveLength(1);
 
