@@ -22,7 +22,9 @@
 // pickup-plan.mjs writes { "kind": "pickup", "version": "X.Y.Z" } there, to move
 // mikey-pro to that release. --urgent is for security work only.
 //
-// A repo with a result file under DIR/results is not done again.
+// A repo with a result file under DIR/results is not done again, except after a
+// verify that ran out of time, or an open that neither queued the pull request
+// nor printed its merge command.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
@@ -55,21 +57,32 @@ const slug = (name) => name.replaceAll('/', '__');
 const gitWithHooks = (directory, ...arguments_) =>
   run('git', ['-C', directory, ...arguments_]);
 
+// A loaded machine runs everything slower, and a healthy repo must not be held
+// for that: the limit grows with the load per core, up to eight times.
+export const timeLimit = (minutes, load, cpus) =>
+  minutes * MINUTE * Math.min(8, Math.max(1, load / cpus));
+
 // Exit status instead of a throw: a failing check is a result to compare.
-const attempt = async (cwd, command, arguments_, minutes = 15) => {
+export const attempt = async (cwd, command, arguments_, minutes = 15) => {
   try {
     const { stderr, stdout } = await run(command, arguments_, {
       cwd,
       env: { ...process.env, CI: 'true' },
       maxBuffer: 256 * 1024 * 1024,
-      timeout: minutes * MINUTE,
+      timeout: Math.round(
+        timeLimit(minutes, os.loadavg()[0], os.availableParallelism()),
+      ),
     });
-    return { code: 0, output: `${stdout}${stderr}`, stdout };
+    return { code: 0, output: `${stdout}${stderr}`, stdout, timedOut: false };
   } catch (error) {
     return {
       code: typeof error.code === 'number' ? error.code : 124,
       output: `${error.stdout ?? ''}${error.stderr ?? error.message}`,
       stdout: error.stdout ?? '',
+      // Also set when the output overflows, which more time would not fix.
+      timedOut:
+        Boolean(error.killed) &&
+        error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
     };
   }
 };
@@ -132,7 +145,7 @@ const eslintIn = (directory) =>
 
 const lintFolder = async (cwd, binary) => {
   const report = path.join(cwd, '.audit-lint.json');
-  const { code, output } = await attempt(cwd, binary, [
+  const { code, output, timedOut } = await attempt(cwd, binary, [
     '.',
     '--format',
     FORMATTER,
@@ -140,8 +153,10 @@ const lintFolder = async (cwd, binary) => {
     report,
   ]);
   if (!existsSync(report)) {
-    const error = lintFailure(output) || `eslint exited ${code}`;
-    return { code, error, errors: null, fatal: null };
+    const error = timedOut
+      ? 'eslint ran out of time'
+      : lintFailure(output) || `eslint exited ${code}`;
+    return { code, error, errors: null, fatal: null, timedOut };
   }
   const results = await readJson(report);
   await rm(report);
@@ -323,6 +338,10 @@ export const needsFullCheck = (specs = []) =>
 
 /** Why the change must not merge as it is; empty means go. */
 export const problems = (before, after) => {
+  if (before.timedOut || after.timedOut) {
+    // A cut-off measure says nothing about the change, either way.
+    return ['a check ran out of time; run again'];
+  }
   if (after.install !== 0) {
     return ['install fails'];
   }
@@ -358,12 +377,18 @@ const measure = async (directory, { full, lint }) => {
     '--no-fund',
   ]);
   const result = { install: install.code, log: '', scripts: {} };
+  if (install.timedOut) {
+    result.timedOut = true;
+  }
   if (install.code !== 0) {
     result.log = install.output.slice(-1500);
     return result;
   }
   if (lint) {
     result.lint = await lintCounts(directory);
+    if (result.lint?.timedOut) {
+      result.timedOut = true;
+    }
   }
   if (full) {
     const { scripts = {} } = await readJson(
@@ -373,6 +398,9 @@ const measure = async (directory, { full, lint }) => {
       if (scripts[name]) {
         const outcome = await attempt(directory, 'npm', ['run', name]);
         result.scripts[name] = outcome.code;
+        if (outcome.timedOut) {
+          result.timedOut = true;
+        }
         if (outcome.code !== 0) {
           result.log += `\n[${name}] ${outcome.output.slice(-1500)}`;
         }
@@ -504,6 +532,9 @@ const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
       continue;
     }
     const after = await measure(directory, checks);
+    if (before.timedOut || after.timedOut) {
+      outcome.timedOut = true;
+    }
     await reformat(directory, clean);
     outcome.held.push(
       ...problems(before, after).map((why) => `${lockfile}: ${why}`),
@@ -617,8 +648,17 @@ const openRepo = async ({ goal, out, outcome, urgent }) => {
       ?.trim();
   }
   result.note = result.queued ? '' : ready.output.slice(-800);
+  if (ready.timedOut) {
+    result.note += '\ncicd ready ran out of time; run open again';
+  }
   return result;
 };
+
+/** Whether a saved result stands, or the phase is worth running again. */
+export const settled = (phase, saved) =>
+  phase === 'open'
+    ? Boolean(saved.queued || saved.mergeCommand)
+    : !saved.timedOut;
 
 /** `merged`, or the state of the CI gate that still holds the pull request. */
 const pullState = async ({ name, pr }) => {
@@ -720,7 +760,8 @@ const main = async () => {
   }
 
   await pool(plans, jobs, async (plan) => {
-    if (existsSync(resultFile(phase, plan))) {
+    const file = resultFile(phase, plan);
+    if (existsSync(file) && settled(phase, await readJson(file))) {
       return;
     }
     let result;

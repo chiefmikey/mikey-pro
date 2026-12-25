@@ -14,12 +14,16 @@ import path from 'node:path';
 
 import { critical } from '../scripts/audit-fix.mjs';
 import {
+  attempt,
   cleanManifests,
   describeChange,
   goalFor,
   lintCounts,
+  problems,
   reformat,
   rose,
+  settled,
+  timeLimit,
 } from '../scripts/audit-ship.mjs';
 
 const script = path.resolve(import.meta.dirname, '../scripts/audit-ship.mjs');
@@ -157,6 +161,45 @@ const project = async (base, name, { bins = {}, files, manifest } = {}) => {
   commitAll(repo);
   return repo;
 };
+
+describe('a slow machine and a second run', () => {
+  const passed = { install: 0, scripts: {} };
+
+  it('stretches a time limit with the load, up to eight times', () => {
+    expect(timeLimit(15, 4, 16)).toBe(15 * 60_000);
+    expect(timeLimit(15, 48, 16)).toBe(45 * 60_000);
+    expect(timeLimit(15, 900, 16)).toBe(120 * 60_000);
+  });
+
+  it('marks a command it stopped for time', async () => {
+    const stopped = await attempt(os.tmpdir(), 'sleep', ['20'], 0.001);
+    const failed = await attempt(os.tmpdir(), 'false', []);
+
+    expect([stopped.code, stopped.timedOut]).toStrictEqual([124, true]);
+    expect([failed.code, failed.timedOut]).toStrictEqual([1, false]);
+  });
+
+  it('holds a change when either measure ran out of time', () => {
+    const slow = { ...passed, timedOut: true };
+
+    expect(problems(slow, passed)).toStrictEqual([
+      'a check ran out of time; run again',
+    ]);
+    expect(problems(passed, slow)).toStrictEqual([
+      'a check ran out of time; run again',
+    ]);
+  });
+
+  it.each([
+    ['verify', { held: ['test now fails'] }, true],
+    ['verify', { held: [], timedOut: true }, false],
+    ['open', { queued: true }, true],
+    ['open', { mergeCommand: 'gitea-api --repo a/b', queued: false }, true],
+    ['open', { note: 'cicd ready ran out of time', queued: false }, false],
+  ])('knows whether a saved %s result %o is final', (phase, saved, final) => {
+    expect(settled(phase, saved)).toBe(final);
+  });
+});
 
 describe('audit-ship goals', () => {
   let directory;
