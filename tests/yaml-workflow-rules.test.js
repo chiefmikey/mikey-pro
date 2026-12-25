@@ -15,7 +15,6 @@ import prettier from 'prettier';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import prettierConfig from '../configs/prettier-config/index.js';
-
 import { CORE, warmUp } from './warm-up.js';
 
 warmUp(CORE);

@@ -66,6 +66,7 @@ function formatCommitMessage(commit) {
   // Remove type prefix if present (feat:, fix:, etc.)
   return commit
     .replace(
+      // eslint-disable-next-line security/detect-unsafe-regex -- the input is one commit subject from this repository
       /^(feat|fix|docs|chore|refactor|style|test|build|ci|perf|revert)(\(.+\))?:\s*/iu,
       '',
     )

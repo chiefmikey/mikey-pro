@@ -44,7 +44,7 @@ const vueConfigPath = path.join(
 /**
  * Assert that a specific rule fires on the given code
  */
-async function expectRule(eslint, code, ruleId, filePath) {
+async function expectRule(eslint, ruleId, { code, filePath }) {
   const results = await eslint.lintText(code, { filePath });
   const ruleIds = results[0].messages.map((m) => m.ruleId).filter(Boolean);
   expect(
@@ -79,12 +79,10 @@ describe('React Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      'react-hooks/rules-of-hooks',
-      'Component.jsx',
-    );
+    await expectRule(eslint, 'react-hooks/rules-of-hooks', {
+      code: badCode,
+      filePath: 'Component.jsx',
+    });
   });
 
   it('should detect missing key prop in map (react/jsx-key)', async () => {
@@ -102,7 +100,10 @@ describe('React Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'react/jsx-key', 'List.jsx');
+    await expectRule(eslint, 'react/jsx-key', {
+      code: badCode,
+      filePath: 'List.jsx',
+    });
   });
 
   it('should detect non-self-closing empty element (react/self-closing-comp)', async () => {
@@ -113,7 +114,10 @@ describe('React Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'react/self-closing-comp', 'Empty.jsx');
+    await expectRule(eslint, 'react/self-closing-comp', {
+      code: badCode,
+      filePath: 'Empty.jsx',
+    });
   });
 
   it('should detect button missing type attribute (react/button-has-type)', async () => {
@@ -124,12 +128,10 @@ describe('React Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      'react/button-has-type',
-      'SubmitButton.jsx',
-    );
+    await expectRule(eslint, 'react/button-has-type', {
+      code: badCode,
+      filePath: 'SubmitButton.jsx',
+    });
   });
 });
 
@@ -157,12 +159,10 @@ describe('Vue Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      'vue/multi-word-component-names',
-      'Button.vue',
-    );
+    await expectRule(eslint, 'vue/multi-word-component-names', {
+      code: badCode,
+      filePath: 'Button.vue',
+    });
   });
 
   it('should detect unused v-for variable (vue/no-unused-vars)', async () => {
@@ -180,7 +180,10 @@ describe('Vue Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'vue/no-unused-vars', 'MyList.vue');
+    await expectRule(eslint, 'vue/no-unused-vars', {
+      code: badCode,
+      filePath: 'MyList.vue',
+    });
   });
 
   it('should detect non-self-closing empty HTML element (vue/html-self-closing)', async () => {
@@ -195,7 +198,10 @@ describe('Vue Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'vue/html-self-closing', 'MyApp.vue');
+    await expectRule(eslint, 'vue/html-self-closing', {
+      code: badCode,
+      filePath: 'MyApp.vue',
+    });
   });
 });
 
@@ -243,7 +249,10 @@ describe('Svelte Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'svelte/no-at-html-tags', 'Test.svelte');
+    await expectRule(eslint, 'svelte/no-at-html-tags', {
+      code: badCode,
+      filePath: 'Test.svelte',
+    });
   });
 
   it('should detect #each block missing key expression (svelte/require-each-key)', async () => {
@@ -259,7 +268,10 @@ describe('Svelte Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(eslint, badCode, 'svelte/require-each-key', 'Test.svelte');
+    await expectRule(eslint, 'svelte/require-each-key', {
+      code: badCode,
+      filePath: 'Test.svelte',
+    });
   });
 
   it('should detect useless mustache wrapping a literal (svelte/no-useless-mustaches)', async () => {
@@ -272,12 +284,10 @@ describe('Svelte Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      'svelte/no-useless-mustaches',
-      'Test.svelte',
-    );
+    await expectRule(eslint, 'svelte/no-useless-mustaches', {
+      code: badCode,
+      filePath: 'Test.svelte',
+    });
   });
 });
 
@@ -339,12 +349,10 @@ describe('Angular Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      '@angular-eslint/component-class-suffix',
-      'my-widget.component.ts',
-    );
+    await expectRule(eslint, '@angular-eslint/component-class-suffix', {
+      code: badCode,
+      filePath: 'my-widget.component.ts',
+    });
   });
 
   it('should detect wrong component selector format (@angular-eslint/component-selector)', async () => {
@@ -360,12 +368,10 @@ describe('Angular Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      '@angular-eslint/component-selector',
-      'my-widget.component.ts',
-    );
+    await expectRule(eslint, '@angular-eslint/component-selector', {
+      code: badCode,
+      filePath: 'my-widget.component.ts',
+    });
   });
 
   it('should detect empty lifecycle method (@angular-eslint/no-empty-lifecycle-method)', async () => {
@@ -383,12 +389,10 @@ describe('Angular Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      '@angular-eslint/no-empty-lifecycle-method',
-      'test.component.ts',
-    );
+    await expectRule(eslint, '@angular-eslint/no-empty-lifecycle-method', {
+      code: badCode,
+      filePath: 'test.component.ts',
+    });
   });
 
   it('should detect output property prefixed with "on" (@angular-eslint/no-output-on-prefix)', async () => {
@@ -407,11 +411,9 @@ describe('Angular Framework Violations', () => {
       '',
     ].join('\n');
 
-    await expectRule(
-      eslint,
-      badCode,
-      '@angular-eslint/no-output-on-prefix',
-      'test.component.ts',
-    );
+    await expectRule(eslint, '@angular-eslint/no-output-on-prefix', {
+      code: badCode,
+      filePath: 'test.component.ts',
+    });
   });
 });

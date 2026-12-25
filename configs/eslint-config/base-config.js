@@ -39,13 +39,19 @@ const importsPlaywright = ({ sourceCode }) =>
       node.importKind !== 'type' &&
       PLAYWRIGHT_MODULES.has(node.source.value),
   );
-for (const [name, rule] of Object.entries(jest.rules)) {
-  jest.rules[name] = {
-    ...rule,
-    create: (context) =>
-      importsPlaywright(context) ? {} : rule.create(context),
-  };
-}
+Object.assign(
+  jest.rules,
+  Object.fromEntries(
+    Object.entries(jest.rules).map(([name, rule]) => [
+      name,
+      {
+        ...rule,
+        create: (context) =>
+          importsPlaywright(context) ? {} : rule.create(context),
+      },
+    ]),
+  ),
+);
 
 // A rule that needs type information throws on a file without it. This config
 // gives only TypeScript files that information, yet lints Markdown, JSON, YAML
@@ -53,10 +59,10 @@ for (const [name, rule] of Object.entries(jest.rules)) {
 // run. TypeScript files still throw: there it is a real configuration error.
 const TYPESCRIPT_FILE = /\.(?:[cm]?ts|tsx)$/u;
 // The plugin's rule map is read-only, so each rule object is changed in place.
-for (const rule of Object.values(tsPlugin.rules)) {
-  if (!rule.meta.docs?.requiresTypeChecking) {
-    continue;
-  }
+const typedRules = Object.values(tsPlugin.rules).filter(
+  (rule) => rule.meta.docs?.requiresTypeChecking,
+);
+for (const rule of typedRules) {
   const { create } = rule;
   rule.create = (context) =>
     TYPESCRIPT_FILE.test(context.filename) ||

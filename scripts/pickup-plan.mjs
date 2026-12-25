@@ -258,6 +258,7 @@ const main = async () => {
     console.log(`SKIP ${where}: ${reason}`);
   }
   console.log(`${plan.length} repos planned, ${left.length} skipped`);
+  // eslint-disable-next-line require-atomic-updates -- nothing else writes the exit code while main runs
   process.exitCode = left.length > 0 ? 1 : 0;
 };
 

@@ -340,6 +340,7 @@ const main = async () => {
     await writeFile(options.json, JSON.stringify(results, null, 2));
   }
   console.log(format(results));
+  // eslint-disable-next-line require-atomic-updates -- nothing else writes the exit code while main runs
   process.exitCode = exitCode(results, {
     deadline: options.deadline,
     today: localDate(),

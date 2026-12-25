@@ -365,6 +365,7 @@ describe('Packaging & Publishing', () => {
       'eslint-config/index.js',
       'eslint-config/base-config.js',
       'eslint-config/overrides.js',
+      'eslint-config/fileTypeOverrides.js',
       'eslint-config/jest-global-package.js',
       'prettier-config/index.js',
       'stylelint-config/index.js',

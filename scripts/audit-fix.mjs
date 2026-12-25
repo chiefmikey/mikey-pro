@@ -59,6 +59,7 @@ const declared = (manifest) =>
   Object.assign({}, ...SECTIONS.map((section) => manifest[section]));
 
 const triple = (range) =>
+  // eslint-disable-next-line security/detect-unsafe-regex -- bounded, and each repeat starts at a literal dot
   /\d+(?:\.\d+){0,2}/u
     .exec(range ?? '')?.[0]
     .split('.')
@@ -80,7 +81,7 @@ const isMikeyPro = (name) =>
  * plus the packages that must move with them. Never lowers one: npm offers an
  * older major as a "fix" when only a prerelease line is in use.
  */
-export const upgradeSpecs = (manifest, direct, fixes, latest) => {
+export const upgradeSpecs = (manifest, direct, { fixes, latest }) => {
   const have = declared(manifest);
   const targets = new Map();
   for (const name of direct) {
@@ -181,12 +182,10 @@ export const climb = async (directory) => {
     });
     latest[name] = stdout.trim();
   }
-  const specs = upgradeSpecs(
-    manifest,
-    blockers,
-    findings.map((finding) => finding.fix),
-    (name) => latest[name],
-  );
+  const specs = upgradeSpecs(manifest, blockers, {
+    fixes: findings.map((finding) => finding.fix),
+    latest: (name) => latest[name],
+  });
   await install(directory, manifest, specs);
   findings = await critical(directory);
   return {
@@ -225,10 +224,8 @@ const planRepo = async (root, out, result) => {
   } catch (error) {
     return { ...plan, error: error.message.split('\n')[0] };
   }
-  for (const { findings, lockfile } of result.lockfiles) {
-    if (!findings?.length) {
-      continue;
-    }
+  const flagged = result.lockfiles.filter((lock) => lock.findings?.length);
+  for (const { findings, lockfile } of flagged) {
     try {
       const step = await climb(path.join(target, path.dirname(lockfile)));
       plan.lockfiles.push({

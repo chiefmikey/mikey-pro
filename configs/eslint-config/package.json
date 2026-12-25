@@ -58,6 +58,7 @@
     "base-config.js",
     "flat.js",
     "overrides.js",
+    "fileTypeOverrides.js",
     "jest-global-package.js",
     "stylesheetParser.js",
     "testRules.js",

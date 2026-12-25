@@ -34,7 +34,7 @@ describe('published entry points', () => {
   // limit. A failure is left for the test of that entry point to report.
   beforeAll(async () => {
     await Promise.allSettled(
-      entryPoints.map(([, , file]) => import(pathToFileURL(file).href)),
+      entryPoints.map((entry) => import(pathToFileURL(entry.at(-1)).href)),
     );
   }, 240_000);
 
