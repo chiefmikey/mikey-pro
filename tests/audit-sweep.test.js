@@ -7,6 +7,7 @@ import path from 'node:path';
 import { upgradeSpecs } from '../scripts/audit-fix.mjs';
 import { problems } from '../scripts/audit-ship.mjs';
 import {
+  auditFailure,
   exitCode,
   format,
   summarizeAudit,
@@ -73,6 +74,18 @@ describe('summarizeAudit', () => {
     expect(() =>
       summarizeAudit({ error: { summary: 'registry down' } }, lock),
     ).toThrow('registry down');
+  });
+});
+
+describe('auditFailure', () => {
+  it('names why npm gave no report', () => {
+    const stderr = 'npm warn old lockfile\nnpm error code ECONNRESET\n';
+
+    expect(auditFailure({ stderr })).toBe(
+      'npm audit failed: npm error code ECONNRESET',
+    );
+    expect(auditFailure({ killed: true, stderr })).toBe('npm audit timed out');
+    expect(auditFailure({})).toBe('npm audit failed: no output');
   });
 });
 
