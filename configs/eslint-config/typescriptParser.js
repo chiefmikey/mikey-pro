@@ -10,10 +10,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import {
-  parseForESLint as typescriptEslintParser_parseForESLint,
-  version,
-} from '@typescript-eslint/parser';
+import upstream from '@typescript-eslint/parser';
 
 import { projectsOf } from './typescriptProject.js';
 
@@ -114,7 +111,7 @@ const programFor = (filePath, code) => {
 
 export const parseForESLint = (code, parserOptions) => {
   try {
-    return typescriptEslintParser_parseForESLint(code, parserOptions);
+    return upstream.parseForESLint(code, parserOptions);
   } catch (error) {
     if (!NOT_INCLUDED.test(error.message)) {
       throw error;
@@ -123,7 +120,7 @@ export const parseForESLint = (code, parserOptions) => {
       parserOptions.tsconfigRootDir ?? process.cwd(),
       parserOptions.filePath,
     );
-    return typescriptEslintParser_parseForESLint(code, {
+    return upstream.parseForESLint(code, {
       ...parserOptions,
       filePath,
       programs: [programFor(filePath, code)],
@@ -132,10 +129,19 @@ export const parseForESLint = (code, parserOptions) => {
   }
 };
 
+// The parser's caches and the ones kept here
+const clearCaches = () => {
+  caches.clear();
+  upstream.clearCaches();
+};
+
+// Everything the parser offers, so a consumer can use either in its place
 export const typescriptParser = {
+  ...upstream,
+  clearCaches,
   meta: {
     name: 'mikey-pro/typescript-parser',
-    version,
+    version: upstream.version,
   },
   parseForESLint,
 };
@@ -143,6 +149,11 @@ export const typescriptParser = {
 // For a component's `lang="ts"` script block (Vue, Svelte), which allows no
 // JSX: there `<T>(value: T)` is a generic and not a tag
 export const typescriptScriptParser = {
+  ...typescriptParser,
+  meta: {
+    name: 'mikey-pro/typescript-script-parser',
+    version: upstream.version,
+  },
   parseForESLint: (code, options) =>
     parseForESLint(code, {
       ...options,
