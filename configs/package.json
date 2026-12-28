@@ -80,6 +80,7 @@
     "eslint-config/flat.js",
     "eslint-config/index.d.ts",
     "prettier-config/index.js",
+    "stylelint-config/htmlSyntax.js",
     "stylelint-config/index.js",
     "README.md",
     "LICENSE"
