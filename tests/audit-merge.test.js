@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   chmod,
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -17,12 +18,27 @@ const BRANCH = 'chore/mikey-pro-1.0.0';
 const git = (cwd, ...arguments_) =>
   execFileSync('git', ['-C', cwd, ...arguments_], { stdio: 'pipe' }).toString();
 
-const commit = async (cwd, file) => {
-  await writeFile(path.join(cwd, file), `${file}\n`);
-  git(cwd, 'add', '--', file);
+const commit = async (cwd, ...files) => {
+  for (const file of files) {
+    await writeFile(path.join(cwd, file), `${file}\n`);
+  }
+  git(cwd, 'add', '--', ...files);
   const who = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
   const quiet = ['-c', 'core.hooksPath=/x', '-c', 'maintenance.auto=false'];
-  git(cwd, ...who, ...quiet, '-c', 'gc.auto=0', 'commit', '-qm', file);
+  git(cwd, ...who, ...quiet, '-c', 'gc.auto=0', 'commit', '-qm', 'change');
+};
+
+// A pushed main and a clone on the bump branch, built once and copied per test.
+// The remote is relative, so a copy pushes to its own origin.
+const template = async (directory) => {
+  const clone = path.join(directory, 'clone');
+  git('.', 'init', '-q', '--bare', '-b', 'main', `${directory}/origin.git`);
+  git('.', 'init', '-q', '-b', 'main', clone);
+  git(clone, 'remote', 'add', 'origin', '../origin.git');
+  await commit(clone, 'README.md');
+  git(clone, 'push', '-q', 'origin', 'main');
+  git(clone, 'fetch', '-q', 'origin');
+  git(clone, 'switch', '-q', '-c', BRANCH);
 };
 
 const merge = (directory, { ci = false, github = false } = {}) =>
@@ -36,6 +52,7 @@ const merge = (directory, { ci = false, github = false } = {}) =>
 describe('audit-merge', () => {
   let base;
   let log;
+  let shared;
   const originalPath = process.env.PATH;
 
   // Stands in for gitea-api and gh: records each call; `checks` answers as told.
@@ -48,25 +65,16 @@ describe('audit-merge', () => {
     await chmod(file, 0o755);
   };
 
-  // A clone on the bump branch, pushed, with `files` changed.
+  // A copy of the template with `files` committed on the bump branch.
   const tree = async (name, files, { push = true } = {}) => {
-    const origin = path.join(base, `${name}.git`);
-    const directory = path.join(base, name);
-    execFileSync('git', ['init', '--quiet', '--bare', '-b', 'main', origin]);
-    execFileSync('git', ['clone', '--quiet', origin, directory], {
-      stdio: 'pipe',
-    });
-    git(directory, 'switch', '--quiet', '-c', 'main');
-    await commit(directory, 'README.md');
-    git(directory, 'push', '--quiet', 'origin', 'main');
-    git(directory, 'switch', '--quiet', '-c', BRANCH);
-    for (const file of files) {
-      await commit(directory, file);
-    }
+    const copy = path.join(base, name);
+    await cp(shared, copy, { recursive: true });
+    const clone = path.join(copy, 'clone');
+    await commit(clone, ...files);
     if (push) {
-      git(directory, 'push', '--quiet', 'origin', BRANCH);
+      git(clone, 'push', '-q', 'origin', BRANCH);
     }
-    return directory;
+    return clone;
   };
 
   const calls = async () => {
@@ -76,6 +84,15 @@ describe('audit-merge', () => {
       return '';
     }
   };
+
+  beforeAll(async () => {
+    shared = await mkdtemp(path.join(os.tmpdir(), 'ship-merge-template-'));
+    await template(shared);
+  });
+
+  afterAll(async () => {
+    await rm(shared, { force: true, recursive: true });
+  });
 
   beforeEach(async () => {
     base = await mkdtemp(path.join(os.tmpdir(), 'ship-merge-'));
