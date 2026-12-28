@@ -192,6 +192,17 @@ export const summarizeAudit = (report, lock, severity = 'critical') => {
   });
 };
 
+// Node's own message is only "Command failed: npm audit ...", which names no cause.
+export const auditFailure = ({ killed, stderr = '' }) => {
+  if (killed) {
+    return 'npm audit timed out';
+  }
+  const lines = stderr.split('\n').filter((line) => line.trim() !== '');
+  const cause =
+    lines.find((line) => /^npm (?:error|ERR!)/u.test(line)) ?? lines.at(-1);
+  return `npm audit failed: ${cause ?? 'no output'}`;
+};
+
 export const npmAudit = async (directory) => {
   try {
     const { stdout } = await run(
@@ -205,7 +216,7 @@ export const npmAudit = async (directory) => {
     if (error.stdout) {
       return JSON.parse(error.stdout);
     }
-    throw error;
+    throw new Error(auditFailure(error), { cause: error });
   }
 };
 
