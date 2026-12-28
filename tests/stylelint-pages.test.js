@@ -4,16 +4,27 @@
  */
 
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import stylelint from 'stylelint';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import stylelintConfig from '../configs/stylelint-config/index.js';
 
 const rootDir = path.join(import.meta.dirname, '..');
 const strictValue = 'scale-unlimited/declaration-strict-value';
+
+// The stylelint the config itself resolves. With the sub-packages installed, the
+// root copy would parse with one postcss and check with another, which never
+// happens in a consumer and makes rules misread style="" attributes.
+const configRequire = createRequire(
+  path.join(rootDir, 'configs', 'stylelint-config', 'index.js'),
+);
+const { default: stylelint } = await import(
+  pathToFileURL(configRequire.resolve('stylelint'))
+);
 
 const page = `<!doctype html>
 <html lang="en">
