@@ -169,7 +169,20 @@ export const ts = {
         allowWithDecorator: false,
       },
     ],
-    '@typescript-eslint/no-floating-promises': 'error',
+    // node:test's test functions return promises the runner itself tracks, so
+    // a bare `test()` call is how they are meant to be written.
+    '@typescript-eslint/no-floating-promises': [
+      'error',
+      {
+        allowForKnownSafeCalls: [
+          {
+            from: 'package',
+            name: ['describe', 'it', 'only', 'skip', 'suite', 'test', 'todo'],
+            package: 'node:test',
+          },
+        ],
+      },
+    ],
     '@typescript-eslint/no-for-in-array': 'error',
     '@typescript-eslint/no-import-type-side-effects': 'error',
     '@typescript-eslint/no-inferrable-types': 'off',
