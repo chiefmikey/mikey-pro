@@ -87,6 +87,15 @@ export const ts = {
         prefer: 'type-imports',
       },
     ],
+    // `object['privateField']` is how TypeScript reaches a private member; the
+    // fix to dot access does not compile.
+    '@typescript-eslint/dot-notation': [
+      'error',
+      {
+        allowPrivateClassPropertyAccess: true,
+        allowProtectedClassPropertyAccess: true,
+      },
+    ],
     '@typescript-eslint/explicit-function-return-type': [
       'warn',
       { allowExpressions: true, allowTypedFunctionExpressions: true },
@@ -235,6 +244,8 @@ export const ts = {
     // see type namespaces (`NodeJS.Timeout`); typescript-eslint says to turn it
     // off for TypeScript files. JavaScript files keep it.
     'no-undef': 'off',
+    // Its fix needs `lib: ES2022`; many projects declare an older one.
+    'prefer-object-has-own': 'off',
     // Override base config's babel parser for TypeScript files
     'prettier/prettier': [
       'warn',

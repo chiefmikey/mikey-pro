@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.3.24), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.3.25), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -111,6 +111,12 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **`import-x/consistent-type-specifier-style`** — autofix conflicts with `@typescript-eslint/consistent-type-imports`, creates invalid `import X, type { Y }` syntax
 - **`unicorn/no-null`** — null is fundamental to React refs, state, DOM APIs, JSON
 - **`jest/prefer-importing-jest-globals`** — its autofix always imports from `'@jest/globals'` whatever `settings.jest.globalPackage` says, so on Vitest-globals repos it injects a broken import and on plain-`jest` repos an undeclared one. `overrides.js` turns it on only when the project declares `@jest/globals` (`detectJestGlobals().declaresJestGlobals`), after the `flat/all` spread.
+- **`unicorn/prefer-import-meta-properties`, `unicorn/prefer-json-parse-buffer`** — ask for code that does not type-check (`import.meta.dirname` in types that declare only `url`; `JSON.parse(buffer)`). Off.
+- **`no-else-return`** — next to `prettier/prettier` on a one-line `if/else` the combined fix does not parse. Off.
+- **`unicorn/number-literal-case`** — flips hex literals back and forth with prettier. Off.
+- **Rules whose fix ignores types** (`new Array(n)` to `Array.from` gives `unknown[]`, static class to object, `appendChild` to `append`, and more) stay on but only report in files a type checker reads: TypeScript, Vue, Svelte, `// @ts-check`. The list is `typeSafeFixes.js`; plain JavaScript keeps the fixes.
+
+A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it runs `--fix` over `tests/typed-autofix-cases.js` and type-checks the result. Add a sample for any fix that breaks types.
 
 ## Common Mistakes to Avoid
 

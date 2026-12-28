@@ -27,6 +27,8 @@ import unicorn from 'eslint-plugin-unicorn';
 import yml from 'eslint-plugin-yml';
 import globals from 'globals';
 
+import { guardTypedFixes } from './typeSafeFixes.js';
+
 // `*.spec.ts` is Playwright's naming too, and a jest rule has nothing true to say
 // about Playwright's `test` and `expect` (the padding rules do not even look at
 // where they come from). Each jest rule skips a file that imports Playwright.
@@ -52,6 +54,8 @@ Object.assign(
     ]),
   ),
 );
+
+guardTypedFixes({ '@typescript-eslint': tsPlugin, unicorn });
 
 // A rule that needs type information throws on a file without it. This config
 // gives only TypeScript files that information, yet lints Markdown, JSON, YAML
@@ -307,7 +311,9 @@ export const baseConfig = {
     'no-continue': 'error',
     'no-div-regex': 'error',
     'no-duplicate-imports': 'error',
-    'no-else-return': 'warn',
+    // Off: its fix next to prettier's on a one-line `if/else` leaves a file that
+    // no longer parses.
+    'no-else-return': 'off',
     'no-empty': 'off',
     'no-empty-pattern': 'off',
     'no-eq-null': 'error',
@@ -498,10 +504,18 @@ export const baseConfig = {
     'unicorn/no-array-for-each': 'off',
     'unicorn/no-keyword-prefix': 'off',
     'unicorn/no-null': 'off',
-    'unicorn/no-useless-undefined': ['error', { checkArguments: true }],
+    // An argument of `undefined` is required by a parameter typed `T | undefined`.
+    'unicorn/no-useless-undefined': ['error', { checkArguments: false }],
+    // Off: it and prettier rewrite a hex literal back and forth.
+    'unicorn/number-literal-case': 'off',
     'unicorn/prefer-array-flat': ['error', { functions: ['flatten'] }],
     'unicorn/prefer-at': 'off',
     'unicorn/prefer-blob-reading-methods': 'error',
+    // Off: `import.meta.dirname` is missing from many projects' types (and from
+    // Node below 20.11).
+    'unicorn/prefer-import-meta-properties': 'off',
+    // Off: it asks for `JSON.parse(buffer)`, which is a type error.
+    'unicorn/prefer-json-parse-buffer': 'off',
     'unicorn/prefer-query-selector': 'off',
     'unicorn/prefer-spread': 'off',
     'unicorn/prefer-string-replace-all': 'error',
