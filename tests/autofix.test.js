@@ -1,10 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import ts from 'typescript';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { REPORT_ONLY_WHEN_TYPED } from '../configs/eslint-config/typeSafeFixes.js';
+import { TYPED_CASES } from './typed-autofix-cases.js';
 import { CORE, REACT, warmUp } from './warm-up.js';
 
 warmUp(CORE, REACT);
@@ -387,4 +391,163 @@ describe('ESLint Auto-Fix — fixer output integrity', () => {
       expect(result.output.length).toBeGreaterThan(0);
     }
   }, 10_000);
+});
+
+// The commit hook runs `eslint --fix` unattended, so no fix may turn a passing
+// typecheck red. Every sample is fixed in one run and then type-checked.
+const REPORTED_CASES = {
+  // fitkit, 10.3.24: the fixes left TS2554, TS2345 and TS2339 behind.
+  deliberateUndefinedArgument: [
+    `const ms = (value: number | undefined): number => value ?? 0;`,
+    `export const result = ms(undefined);`,
+  ],
+  filledArray: [
+    `const luma = (values: number[]): number => values.length;`,
+    `export const result = luma(Array(64).fill(9));`,
+    `export const other = luma(new Array(64).fill(9));`,
+  ],
+  importMetaUrlOnly: [
+    `import { dirname } from 'node:path';`,
+    `import { fileURLToPath } from 'node:url';`,
+    ``,
+    `export const here = dirname(fileURLToPath(import.meta.url));`,
+    `export const file = fileURLToPath(import.meta.url);`,
+  ],
+};
+
+// The project's own types: `ImportMeta` has `url` and nothing newer.
+const AMBIENT_TYPES = `interface ImportMeta { url: string }
+declare module 'node:url' {
+  export function fileURLToPath(url: string | URL): string;
+}
+declare module 'node:path' {
+  export function dirname(path: string): string;
+  export function join(...paths: string[]): string;
+  const path: { dirname: typeof dirname; join: typeof join };
+  export default path;
+}
+`;
+
+const STRICT_OPTIONS = {
+  exactOptionalPropertyTypes: true,
+  lib: ['ES2020', 'DOM'],
+  module: 'ESNext',
+  moduleResolution: 'bundler',
+  noEmit: true,
+  noImplicitReturns: true,
+  noPropertyAccessFromIndexSignature: true,
+  noUncheckedIndexedAccess: true,
+  strict: true,
+  target: 'ES2022',
+  types: [],
+};
+
+describe('ESLint Auto-Fix — fixed TypeScript still type-checks', () => {
+  const cases = { ...TYPED_CASES, ...REPORTED_CASES };
+  let directory;
+  let before;
+  let after;
+  let results;
+
+  const fileOf = (name) => path.join(directory, `${name}.ts`);
+
+  const typeErrors = () => {
+    const { options } = ts.parseJsonConfigFileContent(
+      { compilerOptions: STRICT_OPTIONS },
+      ts.sys,
+      directory,
+    );
+    const files = [...Object.keys(cases), 'env.d'].map((name) => fileOf(name));
+    return ts
+      .getPreEmitDiagnostics(ts.createProgram(files, options))
+      .map(({ code, file, messageText }) => {
+        const name = file ? path.basename(file.fileName) : '';
+        const text = ts.flattenDiagnosticMessageText(messageText, ' ');
+        return `${name} TS${code} ${text}`;
+      });
+  };
+
+  beforeAll(async () => {
+    directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'typed-fix-')));
+    writeFileSync(
+      path.join(directory, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: STRICT_OPTIONS, include: ['*.ts'] }),
+    );
+    writeFileSync(
+      path.join(directory, 'package.json'),
+      '{ "name": "typed-fix", "type": "module" }',
+    );
+    writeFileSync(fileOf('env.d'), AMBIENT_TYPES);
+    for (const [name, lines] of Object.entries(cases)) {
+      writeFileSync(fileOf(name), `${lines.join('\n')}\n`);
+    }
+    before = typeErrors();
+
+    const eslint = new ESLint({
+      cwd: directory,
+      fix: true,
+      overrideConfigFile: coreConfigFile,
+    });
+    results = await eslint.lintFiles(
+      Object.keys(cases).map((name) => fileOf(name)),
+    );
+    await ESLint.outputFixes(results);
+    after = typeErrors();
+  }, 600_000);
+
+  afterAll(() => {
+    rmSync(directory, { force: true, recursive: true });
+  });
+
+  const messagesFor = (name) =>
+    results.find(({ filePath }) => filePath === fileOf(name)).messages;
+
+  it('starts from samples that type-check', () => {
+    expect(before).toEqual([]);
+  });
+
+  it('adds no type error and leaves every file parseable', () => {
+    expect(after).toEqual([]);
+    expect(results.filter((result) => result.fatalErrorCount > 0)).toHaveLength(
+      0,
+    );
+  });
+
+  it('keeps reporting what it no longer rewrites', () => {
+    const rules = messagesFor('filledArray').map(({ ruleId }) => ruleId);
+    expect(rules).toContain('unicorn/no-new-array');
+  });
+
+  it('names only rules the plugins still ship, each with a sample', () => {
+    const reported = new Set(
+      results.flatMap(({ messages }) => messages.map(({ ruleId }) => ruleId)),
+    );
+    const guarded = Object.entries(REPORT_ONLY_WHEN_TYPED).flatMap(
+      ([plugin, names]) => names.map((name) => `${plugin}/${name}`),
+    );
+    expect(guarded.filter((rule) => !reported.has(rule))).toEqual([]);
+  });
+});
+
+describe('ESLint Auto-Fix — JavaScript keeps its fixes', () => {
+  it('still rewrites a report-only-when-typed rule in a .js file', async () => {
+    const code = `export const list = [new Array(3).fill(0)];\n`;
+    const result = await autofixText(code, 'test-fix.js', coreConfigFile);
+
+    expect(result.output).toContain('Array.from({ length: 3 })');
+  });
+
+  it('only reports it in a .js file that opts into checking', async () => {
+    const code = `// @ts-check\nexport const list = [new Array(3).fill(0)];\n`;
+    const result = await autofixText(code, 'test-fix.js', coreConfigFile);
+
+    expect(result.output ?? code).toContain('new Array(3)');
+  });
+
+  it('keeps a one-line if/else parseable', async () => {
+    const code = `export function f(a) { if (a) { return 1; } else { return 2; } }\n`;
+    const result = await autofixText(code, 'test-fix.js', coreConfigFile);
+
+    expect(result.fatalErrorCount).toBe(0);
+  });
 });
