@@ -124,6 +124,16 @@ describe.each(Object.keys(PACKAGES))('in the %s package', (packageName) => {
     90_000,
   );
 
+  it('no jest rule reports on a file running on bun:test', async () => {
+    await expect(
+      jestFindings(
+        packageName,
+        'bun.test.ts',
+        `${assertImport}import { test } from 'bun:test';\n\n${cases}`,
+      ),
+    ).resolves.toStrictEqual([]);
+  }, 90_000);
+
   it('keeps the findings of a Jest file', async () => {
     await expect(
       jestFindings(packageName, 'sum.test.js', jestFile),
@@ -139,4 +149,43 @@ describe.each(Object.keys(PACKAGES))('in the %s package', (packageName) => {
     },
     90_000,
   );
+});
+
+describe('no-floating-promises and node:test', () => {
+  const source = `import test from 'node:test';
+
+const save = async (): Promise<void> => {};
+
+test('adds', () => {});
+test.skip('later');
+test.todo('someday');
+save();
+`;
+
+  it('reports only the promise that is not a test', async () => {
+    const root = path.join(directory, 'bare');
+    mkdirSync(path.join(root, 'types'));
+    writeFileSync(
+      path.join(root, 'types', 'node-test.d.ts'),
+      `declare module 'node:test' {
+  function test(name: string, fn: () => void): Promise<void>;
+  namespace test {
+    function skip(name: string): Promise<void>;
+    function todo(name: string): Promise<void>;
+  }
+  export default test;
+}
+`,
+    );
+    const filePath = path.join(root, 'promises.test.ts');
+    writeFileSync(filePath, source);
+
+    const [{ messages }] = await eslint.lintText(source, { filePath });
+
+    expect(
+      messages
+        .filter(({ ruleId }) => ruleId?.endsWith('no-floating-promises'))
+        .map(({ line }) => line),
+    ).toStrictEqual([8]);
+  }, 90_000);
 });

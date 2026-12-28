@@ -153,6 +153,7 @@ export const jestDomRules = {
 // own config registers.
 const OTHER_RUNNERS = new Set([
   '@playwright/test',
+  'bun:test',
   'node:test',
   'playwright/test',
 ]);
