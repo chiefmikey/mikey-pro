@@ -25,6 +25,7 @@
     "npm": ">=9.0.0"
   },
   "files": [
+    "htmlSyntax.js",
     "index.js",
     "README.md",
     "LICENSE"
