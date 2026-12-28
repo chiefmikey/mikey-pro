@@ -21,8 +21,8 @@ const commit = async (cwd, file) => {
   await writeFile(path.join(cwd, file), `${file}\n`);
   git(cwd, 'add', '--', file);
   const who = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
-  const noHooks = ['-c', 'core.hooksPath=/x'];
-  git(cwd, ...who, ...noHooks, 'commit', '--quiet', '-m', file);
+  const quiet = ['-c', 'core.hooksPath=/x', '-c', 'maintenance.auto=false'];
+  git(cwd, ...who, ...quiet, '-c', 'gc.auto=0', 'commit', '-qm', file);
 };
 
 const merge = (directory, { ci = false, github = false } = {}) =>
