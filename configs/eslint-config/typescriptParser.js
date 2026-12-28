@@ -10,10 +10,7 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
-import {
-  parseForESLint as typescriptEslintParser_parseForESLint,
-  version,
-} from '@typescript-eslint/parser';
+import upstream from '@typescript-eslint/parser';
 
 import { projectsOf } from './typescriptProject.js';
 
@@ -30,11 +27,11 @@ const ts = createRequire(require.resolve('@typescript-eslint/parser'))(
 const NOT_INCLUDED =
   /(?:that TSConfig does not include this file|none of those TSConfigs include this file|uses project "references" and doesn't include)/u;
 
-const parseConfig = (configFile) => {
+const parseConfig = (configFile, system = ts.sys) => {
   const { config } = ts.readConfigFile(configFile, ts.sys.readFile);
   const parsed = ts.parseJsonConfigFileContent(
     config,
-    ts.sys,
+    system,
     path.dirname(configFile),
     undefined,
     configFile,
@@ -47,7 +44,7 @@ const parseConfig = (configFile) => {
 const compilerSettings = (filePath) => {
   const configs = projectsOf(
     ts.findConfigFile(path.dirname(filePath), ts.sys.fileExists),
-  ).map(parseConfig);
+  ).map((file) => parseConfig(file));
   const { configFile, parsed } =
     configs.find((entry) =>
       entry.parsed.fileNames.some((name) => path.resolve(name) === filePath),
@@ -60,6 +57,56 @@ const compilerSettings = (filePath) => {
     ),
     options: { ...parsed.options, noEmit: true },
   };
+};
+
+// Reads a tsconfig without listing the files it includes
+const optionsOnly = { ...ts.sys, readDirectory: () => [] };
+
+// Per tsconfig path: the configs holding its files, each with its `extends`
+// chain applied.
+const projectsByConfig = new Map();
+
+const parsedProjects = (configFile) => {
+  let projects = projectsByConfig.get(configFile);
+  if (!projects) {
+    const files = projectsOf(configFile);
+    // Which files each includes matters only where there are several to choose
+    const system = files.length > 1 ? ts.sys : optionsOnly;
+    projects = files.map((file) => {
+      const { parsed } = parseConfig(file, system);
+      return {
+        fileNames: new Set(parsed.fileNames.map((name) => path.resolve(name))),
+        options: parsed.options,
+      };
+    });
+    projectsByConfig.set(configFile, projects);
+  }
+  return projects;
+};
+
+/**
+ * Whether the tsconfig governing `filePath` (the nearest one up, or the config
+ * it references that includes the file) sets `allowImportingTsExtensions`.
+ * Never throws; no tsconfig, or an unreadable one, answers false.
+ * @param {string} filePath Absolute path of the file
+ * @returns {boolean}
+ */
+export const allowsTsExtensions = (filePath) => {
+  try {
+    const configFile = ts.findConfigFile(
+      path.dirname(filePath),
+      ts.sys.fileExists,
+    );
+    if (!configFile) {
+      return false;
+    }
+    const projects = parsedProjects(configFile);
+    const { options } =
+      projects.find(({ fileNames }) => fileNames.has(filePath)) ?? projects[0];
+    return options.allowImportingTsExtensions === true;
+  } catch {
+    return false;
+  }
 };
 
 // Per tsconfig path: `{ key, sources, program }`.
@@ -114,7 +161,7 @@ const programFor = (filePath, code) => {
 
 export const parseForESLint = (code, parserOptions) => {
   try {
-    return typescriptEslintParser_parseForESLint(code, parserOptions);
+    return upstream.parseForESLint(code, parserOptions);
   } catch (error) {
     if (!NOT_INCLUDED.test(error.message)) {
       throw error;
@@ -123,7 +170,7 @@ export const parseForESLint = (code, parserOptions) => {
       parserOptions.tsconfigRootDir ?? process.cwd(),
       parserOptions.filePath,
     );
-    return typescriptEslintParser_parseForESLint(code, {
+    return upstream.parseForESLint(code, {
       ...parserOptions,
       filePath,
       programs: [programFor(filePath, code)],
@@ -132,10 +179,20 @@ export const parseForESLint = (code, parserOptions) => {
   }
 };
 
+// The parser's caches and the ones kept here
+const clearCaches = () => {
+  caches.clear();
+  projectsByConfig.clear();
+  upstream.clearCaches();
+};
+
+// Everything the parser offers, so a consumer can use either in its place
 export const typescriptParser = {
+  ...upstream,
+  clearCaches,
   meta: {
     name: 'mikey-pro/typescript-parser',
-    version,
+    version: upstream.version,
   },
   parseForESLint,
 };
@@ -143,6 +200,11 @@ export const typescriptParser = {
 // For a component's `lang="ts"` script block (Vue, Svelte), which allows no
 // JSX: there `<T>(value: T)` is a generic and not a tag
 export const typescriptScriptParser = {
+  ...typescriptParser,
+  meta: {
+    name: 'mikey-pro/typescript-script-parser',
+    version: upstream.version,
+  },
   parseForESLint: (code, options) =>
     parseForESLint(code, {
       ...options,
