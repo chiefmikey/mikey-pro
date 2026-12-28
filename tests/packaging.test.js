@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { ESLint } from 'eslint';
@@ -393,4 +394,24 @@ describe('Packaging & Publishing', () => {
       ).toBe(true);
     }
   });
+
+  // A published `mikey-pro` installed inside a framework package shadows this
+  // repo's, and every framework test then passes or fails on the last release.
+  it.each(['angular', 'react', 'svelte', 'vue'])(
+    "resolves the %s config's base package to this repo",
+    (framework) => {
+      const from = createRequire(
+        path.join(rootDir, 'configs', `eslint-config-${framework}`, 'index.js'),
+      );
+      const base = realpathSync(
+        from.resolve('mikey-pro/eslint/base-config.js'),
+      );
+
+      expect(base).toBe(
+        realpathSync(
+          path.join(rootDir, 'configs/eslint-config/base-config.js'),
+        ),
+      );
+    },
+  );
 });
