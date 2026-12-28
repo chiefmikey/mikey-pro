@@ -1,4 +1,6 @@
 // Modern overrides for different file types and frameworks
+import path from 'node:path';
+
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import cypress from 'eslint-plugin-cypress';
 import importX from 'eslint-plugin-import-x';
@@ -18,7 +20,7 @@ import {
   yaml,
   yamlWorkflows,
 } from './fileTypeOverrides.js';
-import { detectWorkspaceOverrides } from './jest-global-package.js';
+import { jestGlobalsFor, testingLibraryFor } from './jest-global-package.js';
 import {
   declaresJestGlobals,
   jestDomRules,
@@ -27,6 +29,7 @@ import {
   testGlobals,
   testingLibraryRules,
   testingLibrarySettings,
+  testingLibrarySettingsFor,
 } from './testRules.js';
 import { typescriptParser } from './typescriptParser.js';
 import { typescriptProject } from './typescriptProject.js';
@@ -268,7 +271,7 @@ export const ts = {
   },
 };
 
-// Test-file globs shared by the root Jest overrides and the per-workspace ones.
+// Test-file globs shared by the Jest overrides.
 const JEST_JS_GLOBS = [
   '**/*.{test,spec}.{js,jsx,mjs,cjs}',
   '**/__tests__/**/*.{js,jsx,mjs,cjs}',
@@ -280,12 +283,11 @@ const JEST_TS_GLOBS = [
   '**/__mocks__/**/*.{ts,tsx,mts,cts}',
 ];
 
-// Build a Jest JavaScript override. `scope` is a workspace member directory
-// relative to the project root ('' for the root block).
-const makeJestJs = (settings, scope = '') => {
+// Build a Jest JavaScript override for one framework's settings.
+const makeJestJs = (settings) => {
   const framework = jestFrameworkRules(settings);
   return {
-    files: JEST_JS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
+    files: JEST_JS_GLOBS,
     languageOptions: {
       globals: testGlobals,
     },
@@ -317,11 +319,11 @@ const makeJestJs = (settings, scope = '') => {
   };
 };
 
-// Build a Jest TypeScript override (see makeJestJs for `scope`).
-const makeJestTs = (settings, scope = '') => {
+// Build a Jest TypeScript override for one framework's settings.
+const makeJestTs = (settings) => {
   const framework = jestFrameworkRules(settings);
   return {
-    files: JEST_TS_GLOBS.map((glob) => (scope ? `${scope}/${glob}` : glob)),
+    files: JEST_TS_GLOBS,
     languageOptions: {
       globals: testGlobals,
       parser: typescriptParser,
@@ -372,15 +374,46 @@ export const jestTs = makeJestTs({
   globalPackage: jestGlobalPackage,
 });
 
-// Monorepo: workspace members whose test framework differs from the root's get
-// their own scoped blocks (after the root ones, so they win). Empty for a
-// single-package project.
-export const workspaceJestOverrides = detectWorkspaceOverrides().flatMap(
-  ({ relative, settings }) => [
-    makeJestJs(settings, relative),
-    makeJestTs(settings, relative),
-  ],
-);
+// The two above follow the directory ESLint was started in. These follow the
+// linted file's own package, so they come after and have the last word: one per
+// framework a file can have.
+const FRAMEWORKS = [
+  { declaresJestGlobals: true, globalPackage: '@jest/globals' },
+  { declaresJestGlobals: false, globalPackage: '@jest/globals' },
+  { declaresJestGlobals: false, globalPackage: 'vitest' },
+];
+
+// `files` entries matching one of `globs` in a directory that `accepts`
+const where = (globs, accepts) => {
+  const matches = (filePath) => accepts(path.dirname(filePath));
+  return globs.map((glob) => [glob, matches]);
+};
+
+const usesFramework = (settings) => (directory) => {
+  const found = jestGlobalsFor(directory);
+  return (
+    found.globalPackage === settings.globalPackage &&
+    found.declaresJestGlobals === settings.declaresJestGlobals
+  );
+};
+
+// The name dates from when only workspace members got blocks of their own
+export const workspaceJestOverrides = [
+  ...FRAMEWORKS.flatMap((settings) => {
+    const accepts = usesFramework(settings);
+    return [
+      { ...makeJestJs(settings), files: where(JEST_JS_GLOBS, accepts) },
+      { ...makeJestTs(settings), files: where(JEST_TS_GLOBS, accepts) },
+    ];
+  }),
+  ...[true, false].map((declared) => ({
+    files: where(
+      [...JEST_JS_GLOBS, ...JEST_TS_GLOBS],
+      (directory) => testingLibraryFor(directory) === declared,
+    ),
+    settings: testingLibrarySettingsFor(declared),
+  })),
+];
 
 // Cypress files
 export const cypressConfig = {

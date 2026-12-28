@@ -25,6 +25,17 @@ const rootDir = import.meta.dirname
 
 const configPath = path.join(rootDir, 'configs', 'eslint-config', 'index.js');
 
+// A glob, or a group of a glob and function matchers that all have to accept
+// the file
+const expectValidPattern = (pattern) => {
+  const [glob, ...matchers] = [pattern].flat();
+  expect(typeof glob).toBe('string');
+  expect(glob.length).toBeGreaterThan(0);
+  for (const matcher of matchers) {
+    expect(typeof matcher).toBe('function');
+  }
+};
+
 describe('Plugin Registration', () => {
   it('should register all expected plugins in globalPlugins', async () => {
     const { globalPlugins } = await import(
@@ -151,14 +162,7 @@ describe('Config Structure', () => {
           `Override should have array files: ${JSON.stringify(override.files)}`,
         ).toBe(true);
         for (const pattern of override.files) {
-          // A glob, or a group of a glob and function matchers that all have
-          // to accept the file
-          const [glob, ...matchers] = [pattern].flat();
-          expect(typeof glob).toBe('string');
-          expect(glob.length).toBeGreaterThan(0);
-          for (const matcher of matchers) {
-            expect(typeof matcher).toBe('function');
-          }
+          expectValidPattern(pattern);
         }
       }
     }
@@ -168,8 +172,8 @@ describe('Config Structure', () => {
     const { baseOverrides } = await import(
       path.join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
-    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures, cloudfrontFunctions
-    expect(baseOverrides.length).toBe(20);
+    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures, cloudfrontFunctions, and 8 per-file Jest and Testing Library blocks
+    expect(baseOverrides.length).toBe(28);
   });
 });
 

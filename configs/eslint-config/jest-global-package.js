@@ -176,6 +176,22 @@ const decidingNames = (directory) => {
   return declaresTestFramework(members) ? members : null;
 };
 
+// The settings for `directory`: its own package.json decides, else `parentOf`
+// is asked about the directory above. A malformed one stops the walk.
+const jestGlobalsAt = (directory, parentOf) => {
+  try {
+    const names = hasPackageJson(directory) ? decidingNames(directory) : null;
+    const parent = path.dirname(directory);
+    if (names === null && parent !== directory) {
+      return parentOf(parent);
+    }
+    return settingsFor(names ?? new Set());
+  } catch {
+    // malformed or unreadable package.json: fall back to the default
+    return settingsFor(new Set());
+  }
+};
+
 /**
  * Resolve the jest-globals settings for the file or directory at `startDirectory`.
  *
@@ -196,32 +212,26 @@ const decidingNames = (directory) => {
  * @returns {{ globalPackage: string, declaresJestGlobals: boolean }}
  */
 export const detectJestGlobals = (startDirectory = process.cwd()) => {
-  try {
-    let current = path.resolve(startDirectory);
-    let parent = path.dirname(current);
-    for (;;) {
-      const names = hasPackageJson(current) ? decidingNames(current) : null;
-      if (names !== null) {
-        return settingsFor(names);
-      }
-      if (parent === current) {
-        break;
-      }
-      current = parent;
-      parent = path.dirname(current);
-    }
-  } catch {
-    // malformed or unreadable package.json: fall through to the default
-  }
-  return settingsFor(new Set());
+  const walk = (directory) => jestGlobalsAt(directory, walk);
+  return walk(path.resolve(startDirectory));
 };
 
-// `directory` and every parent of it, nearest first.
-const selfAndParents = (directory) => {
-  const parent = path.dirname(directory);
-  return parent === directory
-    ? [directory]
-    : [directory, ...selfAndParents(parent)];
+const testingLibraryAt = (directory, parentOf) => {
+  try {
+    const names = hasPackageJson(directory)
+      ? [
+          ...collectDeclaredNames(readJson(path.join(directory, PACKAGE_JSON))),
+          ...declaredByMembers(directory),
+        ]
+      : [];
+    const parent = path.dirname(directory);
+    return (
+      names.some((name) => name.startsWith('@testing-library/')) ||
+      (parent !== directory && parentOf(parent))
+    );
+  } catch {
+    return true;
+  }
 };
 
 /**
@@ -233,43 +243,28 @@ const selfAndParents = (directory) => {
  * @returns {boolean} False only when nothing in the project declares it
  */
 export const declaresTestingLibrary = (startDirectory = process.cwd()) => {
-  try {
-    return selfAndParents(path.resolve(startDirectory))
-      .filter((directory) => hasPackageJson(directory))
-      .flatMap((directory) => [
-        ...collectDeclaredNames(readJson(path.join(directory, PACKAGE_JSON))),
-        ...declaredByMembers(directory),
-      ])
-      .some((name) => name.startsWith('@testing-library/'));
-  } catch {
-    return true;
-  }
+  const walk = (directory) => testingLibraryAt(directory, walk);
+  return walk(path.resolve(startDirectory));
 };
 
-/**
- * Workspace members under `root` whose own package.json declares a test
- * framework and resolves differently from the root. The flat config emits one
- * extra test-file override per entry so a vitest app inside a jest monorepo
- * (or the reverse) gets its own rules.
- * @param {string} [root] Project root, defaults to process.cwd()
- * @returns {{ directory: string, relative: string, settings: { globalPackage: string, declaresJestGlobals: boolean } }[]}
- */
-export const detectWorkspaceOverrides = (root = process.cwd()) => {
-  const rootSettings = detectJestGlobals(root);
-  return findWorkspaceMembers(root)
-    .map((directory) => ({ declared: declaredNamesOf(directory), directory }))
-    .filter(({ declared }) => declaresTestFramework(declared))
-    .map(({ declared, directory }) => ({
-      directory,
-      relative: path.relative(root, directory).split(path.sep).join('/'),
-      settings: settingsFor(declared),
-    }))
-    .filter(
-      ({ settings }) =>
-        settings.globalPackage !== rootSettings.globalPackage ||
-        settings.declaresJestGlobals !== rootSettings.declaresJestGlobals,
-    );
+// Each directory is resolved once per process: the config asks about every
+// linted file.
+const perDirectory = (resolve) => {
+  const answers = new Map();
+  const answerFor = (directory) => {
+    if (!answers.has(directory)) {
+      answers.set(directory, resolve(directory, answerFor));
+    }
+    return answers.get(directory);
+  };
+  return answerFor;
 };
+
+/** {@link detectJestGlobals}, remembered. Takes an absolute directory. */
+export const jestGlobalsFor = perDirectory(jestGlobalsAt);
+
+/** {@link declaresTestingLibrary}, remembered. Takes an absolute directory. */
+export const testingLibraryFor = perDirectory(testingLibraryAt);
 
 /**
  * Pick the `settings.jest.globalPackage` value for the project at `startDirectory`.

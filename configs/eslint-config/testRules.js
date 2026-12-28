@@ -48,7 +48,7 @@ const VITEST_KEPT_JEST_RULES = new Set([
   'jest/valid-expect-in-promise',
 ]);
 // Rule fragments that depend on which test framework a package uses. Called
-// once for the project root and again for each workspace member that differs.
+// for the start directory's project and for each framework a file can have.
 export const jestFrameworkRules = ({
   declaresJestGlobals: declares,
   globalPackage,
@@ -122,9 +122,13 @@ export const testingLibraryRules = {
 // covered. In a project that does not use Testing Library that flags correct
 // code: react-dom's `root.render()` inside act(), which React requires. There,
 // 'off' limits the rules to files importing '@testing-library/*' directly.
-export const testingLibrarySettings = declaresTestingLibrary()
-  ? {}
-  : { 'testing-library/utils-module': 'off' };
+// `null` is that default, and unlike `{}` it replaces an earlier 'off'.
+export const testingLibrarySettingsFor = (declared) => ({
+  'testing-library/utils-module': declared ? null : 'off',
+});
+export const testingLibrarySettings = testingLibrarySettingsFor(
+  declaresTestingLibrary(),
+);
 
 // jest-dom: every rule here is a "use the nicer matcher" preference, and their
 // autofixes rewrite assertions (e.g. getAttribute() -> toHaveAttribute()), none
