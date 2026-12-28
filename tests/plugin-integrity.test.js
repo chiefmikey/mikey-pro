@@ -151,8 +151,14 @@ describe('Config Structure', () => {
           `Override should have array files: ${JSON.stringify(override.files)}`,
         ).toBe(true);
         for (const pattern of override.files) {
-          expect(typeof pattern).toBe('string');
-          expect(pattern.length).toBeGreaterThan(0);
+          // A glob, or a group of a glob and function matchers that all have
+          // to accept the file
+          const [glob, ...matchers] = [pattern].flat();
+          expect(typeof glob).toBe('string');
+          expect(glob.length).toBeGreaterThan(0);
+          for (const matcher of matchers) {
+            expect(typeof matcher).toBe('function');
+          }
         }
       }
     }
@@ -162,8 +168,8 @@ describe('Config Structure', () => {
     const { baseOverrides } = await import(
       path.join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
-    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures
-    expect(baseOverrides.length).toBe(19);
+    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures, cloudfrontFunctions
+    expect(baseOverrides.length).toBe(20);
   });
 });
 
