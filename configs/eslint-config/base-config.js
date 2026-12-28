@@ -27,34 +27,10 @@ import unicorn from 'eslint-plugin-unicorn';
 import yml from 'eslint-plugin-yml';
 import globals from 'globals';
 
+import { skipOtherRunners } from './otherTestRunners.js';
 import { guardTypedFixes } from './typeSafeFixes.js';
 
-// `*.spec.ts` is Playwright's naming too, and a jest rule has nothing true to say
-// about Playwright's `test` and `expect` (the padding rules do not even look at
-// where they come from). Each jest rule skips a file that imports Playwright.
-// Wrapped in place, so `jest` stays the object a consumer's own config registers.
-const PLAYWRIGHT_MODULES = new Set(['@playwright/test', 'playwright/test']);
-const importsPlaywright = ({ sourceCode }) =>
-  sourceCode.ast.body.some(
-    (node) =>
-      node.type === 'ImportDeclaration' &&
-      node.importKind !== 'type' &&
-      PLAYWRIGHT_MODULES.has(node.source.value),
-  );
-Object.assign(
-  jest.rules,
-  Object.fromEntries(
-    Object.entries(jest.rules).map(([name, rule]) => [
-      name,
-      {
-        ...rule,
-        create: (context) =>
-          importsPlaywright(context) ? {} : rule.create(context),
-      },
-    ]),
-  ),
-);
-
+skipOtherRunners(jest);
 guardTypedFixes({ '@typescript-eslint': tsPlugin, unicorn });
 
 // A rule that needs type information throws on a file without it. This config

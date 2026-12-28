@@ -60,6 +60,7 @@
     "overrides.js",
     "fileTypeOverrides.js",
     "jest-global-package.js",
+    "otherTestRunners.js",
     "stylesheetParser.js",
     "testRules.js",
     "typescriptParser.js",

@@ -72,6 +72,7 @@
     "eslint-config/overrides.js",
     "eslint-config/fileTypeOverrides.js",
     "eslint-config/jest-global-package.js",
+    "eslint-config/otherTestRunners.js",
     "eslint-config/stylesheetParser.js",
     "eslint-config/testRules.js",
     "eslint-config/typescriptParser.js",
