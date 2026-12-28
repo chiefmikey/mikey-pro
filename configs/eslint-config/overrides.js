@@ -21,6 +21,7 @@ import {
   yamlWorkflows,
 } from './fileTypeOverrides.js';
 import { jestGlobalsFor, testingLibraryFor } from './jest-global-package.js';
+import { onlyKnown } from './knownRules.js';
 import {
   declaresJestGlobals,
   jestDomRules,
@@ -64,8 +65,10 @@ export const ts = {
   },
   rules: {
     // TypeScript-specific rules
-    ...tsPlugin.configs.all.rules,
-    ...tsPlugin.configs['recommended-requiring-type-checking'].rules,
+    ...onlyKnown('@typescript-eslint', {
+      ...tsPlugin.configs.all.rules,
+      ...tsPlugin.configs['recommended-requiring-type-checking'].rules,
+    }),
     ...importX.flatConfigs.typescript.rules,
 
     // Override some rules for better developer experience
@@ -241,6 +244,9 @@ export const ts = {
       'error',
       { ignoreStringArrays: true },
     ],
+    // Off: asks every type used in an export's signature to be exported too,
+    // which is API design, not a defect. New in typescript-eslint 8.78.
+    '@typescript-eslint/require-types-exports': 'off',
     '@typescript-eslint/sort-type-constituents': 'error',
     '@typescript-eslint/strict-boolean-expressions': [
       'error',
@@ -315,7 +321,7 @@ const makeJestJs = (settings) => {
       globals: testGlobals,
     },
     rules: {
-      ...jest.configs['flat/all'].rules,
+      ...onlyKnown('jest', jest.configs['flat/all'].rules),
       ...jestDomRules,
       // Disable rules requiring TypeScript type checking (not available in JS files)
       'jest/no-error-equal': 'off',
@@ -364,7 +370,7 @@ const makeJestTs = (settings) => {
       },
     },
     rules: {
-      ...jest.configs['flat/all'].rules,
+      ...onlyKnown('jest', jest.configs['flat/all'].rules),
       ...jestDomRules,
       'jest/prefer-importing-jest-globals': framework.preferImporting,
       'jest/prefer-spy-on': 'warn',
