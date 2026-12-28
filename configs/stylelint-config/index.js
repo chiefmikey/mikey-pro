@@ -1,3 +1,26 @@
+import recommended from 'stylelint-config-recommended';
+import standard from 'stylelint-config-standard';
+import standardScss from 'stylelint-config-standard-scss';
+
+import htmlSyntax from './htmlSyntax.js';
+
+// Web pages get the correctness and hard-coded value rules, not the house style
+// for stylesheets: on real pages those conventions are thousands of findings,
+// mostly inside style="" attributes.
+const pageConventions = [
+  ...Object.keys({ ...standard.rules, ...standardScss.rules }).filter(
+    (rule) => !(rule in recommended.rules),
+  ),
+  'declaration-no-important',
+  // style="" left empty by a template is not a broken stylesheet
+  'no-empty-source',
+  'order/properties-alphabetical-order',
+  'unit-disallowed-list',
+];
+
+// Rooted for the same reason as ignoreFiles
+const pageFiles = ['/**/*.htm', '/**/*.html'];
+
 const durationValues = [
   String.raw`/\d*\.?\d+m?s\b/`,
   '/^(none|inherit|initial|unset|revert)$/i',
@@ -38,6 +61,18 @@ const config = {
     '/**/test-results/**',
     '/**/venv/**',
   ],
+  overrides: [
+    {
+      // Without a syntax of its own a whole page is parsed as a stylesheet, and
+      // ordinary text fails with CssSyntaxError.
+      customSyntax: htmlSyntax,
+      files: [...pageFiles, '/**/*.svelte'],
+    },
+    {
+      files: pageFiles,
+      rules: Object.fromEntries(pageConventions.map((rule) => [rule, null])),
+    },
+  ],
   plugins: [
     'stylelint-scss',
     'stylelint-order',
@@ -66,9 +101,22 @@ const config = {
     'property-no-vendor-prefix': true,
     // Plugin rules are namespaced; the bare name is an "Unknown rule".
     'scale-unlimited/declaration-strict-value': [
-      ['/color/', 'z-index'],
+      // color-scheme, *-color-adjust, color-interpolation and color-rendering
+      // take keywords only, so no variable can stand in for them.
+      ['/color(?!-(?:scheme|adjust|interpolation|rendering))/', 'z-index'],
       {
-        ignoreKeywords: ['transparent', 'inherit', 'currentColor'],
+        ignoreKeywords: [
+          'auto',
+          'currentColor',
+          // value-keyword-case wants the lowercase spelling
+          'currentcolor',
+          'inherit',
+          'initial',
+          'revert',
+          'revert-layer',
+          'transparent',
+          'unset',
+        ],
       },
     ],
     'scss/at-extend-no-missing-placeholder': true,
