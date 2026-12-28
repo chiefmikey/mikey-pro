@@ -27,6 +27,7 @@ import unicorn from 'eslint-plugin-unicorn';
 import yml from 'eslint-plugin-yml';
 import globals from 'globals';
 
+import { onlyKnown } from './knownRules.js';
 import { skipOtherRunners } from './testRules.js';
 import { guardTypedFixes } from './typeSafeFixes.js';
 
@@ -250,7 +251,7 @@ export const baseConfig = {
     'simple-import-sort/imports': 'error',
 
     // Unicorn rules for modern JavaScript
-    ...unicorn.configs.all.rules,
+    ...onlyKnown('unicorn', unicorn.configs.all.rules),
     // Compatibility rules
     'compat/compat': 'warn',
 

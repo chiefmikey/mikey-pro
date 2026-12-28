@@ -1,6 +1,6 @@
 {
   "name": "mikey-pro",
-  "version": "10.3.26",
+  "version": "10.3.27",
   "description": "AI agent code quality guardrails — ESLint, Prettier, and Stylelint unified config",
   "type": "module",
   "main": "./index.js",
@@ -73,6 +73,7 @@
     "eslint-config/overrides.js",
     "eslint-config/fileTypeOverrides.js",
     "eslint-config/jest-global-package.js",
+    "eslint-config/knownRules.js",
     "eslint-config/stylesheetParser.js",
     "eslint-config/testRules.js",
     "eslint-config/typescriptParser.js",
