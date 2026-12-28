@@ -76,6 +76,8 @@ export { default } from 'mikey-pro/stylelint';
 - **Security** — unsafe regex, injection, secrets detection
 - **Performance** — complexity limits, efficient patterns
 - **Formatting** — Prettier integration, import sorting, key ordering
+- **`.ts` in import paths** — accepted where the file's tsconfig sets
+  `allowImportingTsExtensions`
 - **CloudFront Functions** — recognised by content; no rule asks for syntax
   their runtime does not have
 - **Accessibility** — a11y rules for React

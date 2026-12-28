@@ -31,7 +31,7 @@ import {
   testingLibrarySettings,
   testingLibrarySettingsFor,
 } from './testRules.js';
-import { typescriptParser } from './typescriptParser.js';
+import { allowsTsExtensions, typescriptParser } from './typescriptParser.js';
 import { typescriptProject } from './typescriptProject.js';
 
 export {
@@ -271,6 +271,16 @@ export const ts = {
   },
 };
 
+// With `allowImportingTsExtensions`, `./module.ts` is what runs where Node takes
+// the files as they are, while Vite's templates set the flag and import without.
+// The rule can ask for one or the other, not allow both, so it is off there.
+export const tsExtensionImports = {
+  files: [['**/*.{ts,tsx,mts,cts}', allowsTsExtensions]],
+  rules: {
+    'import-x/extensions': 'off',
+  },
+};
+
 // Test-file globs shared by the Jest overrides.
 const JEST_JS_GLOBS = [
   '**/*.{test,spec}.{js,jsx,mjs,cjs}',
@@ -471,6 +481,7 @@ export const testFixtures = {
 // Export all overrides
 export const baseOverrides = [
   ts,
+  tsExtensionImports,
   css,
   scss,
   less,

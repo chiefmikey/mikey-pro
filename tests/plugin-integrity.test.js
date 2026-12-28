@@ -172,8 +172,8 @@ describe('Config Structure', () => {
     const { baseOverrides } = await import(
       path.join(rootDir, 'configs', 'eslint-config', 'overrides.js')
     );
-    // ts, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures, cloudfrontFunctions, and 8 per-file Jest and Testing Library blocks
-    expect(baseOverrides.length).toBe(28);
+    // ts, tsExtensionImports, css, scss, less, yaml, yamlWorkflows, toml, md, packageJson, htmlConfig, jsonc, json5, jestJs, jestTs, cypressConfig, compatNodeCode, compatNodeScripts, viteConfigs, testFixtures, cloudfrontFunctions, and 8 per-file Jest and Testing Library blocks
+    expect(baseOverrides.length).toBe(29);
   });
 });
 
