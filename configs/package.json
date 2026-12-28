@@ -69,6 +69,7 @@
     "index.js",
     "eslint-config/index.js",
     "eslint-config/base-config.js",
+    "eslint-config/cloudfrontFunctions.js",
     "eslint-config/overrides.js",
     "eslint-config/fileTypeOverrides.js",
     "eslint-config/jest-global-package.js",

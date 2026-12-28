@@ -25,6 +25,8 @@ export { default } from '@mikey-pro/eslint-config';
 - TypeScript strict mode with project-aware rules
 - Security, performance, and import organization rules
 - Prettier integration for formatting
+- CloudFront Functions are recognised by content, and no rule asks for syntax
+  their runtime does not have
 - noInlineConfig enabled — disable comments are blocked
 
 ## Supported File Types

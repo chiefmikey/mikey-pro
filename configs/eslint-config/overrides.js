@@ -4,6 +4,7 @@ import cypress from 'eslint-plugin-cypress';
 import importX from 'eslint-plugin-import-x';
 import jest from 'eslint-plugin-jest';
 
+import { cloudfrontFunctions } from './cloudfrontFunctions.js';
 import {
   css,
   htmlConfig,
@@ -456,4 +457,6 @@ export const baseOverrides = [
   compatNodeScripts,
   viteConfigs,
   testFixtures,
+  // Last: nothing after it may turn back on a rule the runtime cannot follow
+  cloudfrontFunctions,
 ];
