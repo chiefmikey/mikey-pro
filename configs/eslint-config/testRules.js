@@ -1,6 +1,6 @@
 // Rule sets shared by the Jest JavaScript and TypeScript overrides: the jest
-// plugin's Vitest relaxation, jest/valid-expect options, and the Testing
-// Library and jest-dom correctness-only sets.
+// plugin's Vitest relaxation, jest/valid-expect options, the Testing Library
+// and jest-dom correctness-only sets, and the files other runners own.
 import jest from 'eslint-plugin-jest';
 import globals from 'globals';
 
@@ -144,4 +144,75 @@ export const jestDomRules = {
   'jest-dom/prefer-to-have-style': 'off',
   'jest-dom/prefer-to-have-text-content': 'off',
   'jest-dom/prefer-to-have-value': 'off',
+};
+
+// `*.spec.ts` is Playwright's naming too, and `*.test.js` that of Node's own
+// runner. A jest rule has nothing true to say about their `test` and `expect`
+// (the padding rules do not even look at where they come from), so each skips a
+// file that loads one. Wrapped in place, so `jest` stays the object a consumer's
+// own config registers.
+const OTHER_RUNNERS = new Set([
+  '@playwright/test',
+  'node:test',
+  'playwright/test',
+]);
+
+// The module behind `require('x')` and what is read or called off it, as in
+// `require('x').test`
+const requiredBy = (node) => {
+  if (node?.type === 'CallExpression') {
+    return node.callee.name === 'require'
+      ? node.arguments[0]?.value
+      : requiredBy(node.callee);
+  }
+  return node?.type === 'MemberExpression'
+    ? requiredBy(node.object)
+    : undefined;
+};
+
+// The modules a top-level statement loads when the file runs
+const loadedBy = (node) => {
+  switch (node.type) {
+    case 'ExpressionStatement': {
+      return [requiredBy(node.expression)];
+    }
+    case 'ImportDeclaration': {
+      return node.importKind === 'type' ? [] : [node.source.value];
+    }
+    case 'TSImportEqualsDeclaration': {
+      return [node.moduleReference.expression?.value];
+    }
+    case 'VariableDeclaration': {
+      return node.declarations.map(({ init }) => requiredBy(init));
+    }
+    default: {
+      return [];
+    }
+  }
+};
+
+const runsOnOtherRunner = ({ sourceCode }) =>
+  sourceCode.ast.body.some((node) =>
+    loadedBy(node).some((name) => OTHER_RUNNERS.has(name)),
+  );
+/**
+ * Silence every rule of eslint-plugin-jest in a file that another test runner
+ * runs.
+ * @param {Record<string, import('eslint').Rule.RuleModule>} rules The plugin's
+ * rule map, changed in place
+ */
+export const skipOtherRunners = (rules) => {
+  Object.assign(
+    rules,
+    Object.fromEntries(
+      Object.entries(rules).map(([name, rule]) => [
+        name,
+        {
+          ...rule,
+          create: (context) =>
+            runsOnOtherRunner(context) ? {} : rule.create(context),
+        },
+      ]),
+    ),
+  );
 };
