@@ -8,9 +8,12 @@
 //           to merge once CI passes. A repo with no CI is left open, with the
 //           merge command `cicd ready` printed. A repo with no remote has no
 //           pull request: its branch is fast-forwarded into the checkout.
+//   merge:  merge what `open` could not queue: a Gitea repo with no CI, or a
+//           GitHub repo once its checks are green. Only manifest and lockfile
+//           changes go in.
 //   status: ask each pull request whether it merged; exit 1 while any has not.
 //
-//   node scripts/audit-ship.mjs verify|open|status --plan DIR
+//   node scripts/audit-ship.mjs verify|open|merge|status --plan DIR
 //                [--only NAME,NAME] [--skip PREFIX,PREFIX] [--jobs N]
 //                [--recipes FILE] [--urgent NAME,NAME]
 //
@@ -23,8 +26,8 @@
 // mikey-pro to that release. --urgent is for security work only.
 //
 // A repo with a result file under DIR/results is not done again, except after a
-// verify that ran out of time, or an open that neither queued the pull request
-// nor printed its merge command.
+// verify that ran out of time, an open that neither queued the pull request
+// nor printed its merge command, or a merge that was held.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -32,6 +35,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { attempt, readJson } from './audit-lint.mjs';
+import { mergeRepo, openGithubPull } from './audit-merge.mjs';
 import { git, pool } from './audit-sweep.mjs';
 import { gitWithHooks, goalFor, slug, verifyRepo } from './audit-verify.mjs';
 
@@ -76,10 +80,23 @@ const openRepo = async ({ goal, out, outcome, urgent }) => {
     .slice(-2)
     .join('/');
   const result = { name, repo: outcome.repo };
-  if (remote.includes('github.com')) {
-    return { ...result, note: 'GitHub repo: open and merge by hand' };
-  }
   await gitWithHooks(tree, 'push', '--quiet', '-u', 'origin', goal.branch);
+  if (remote.includes('github.com')) {
+    const { error, number } = await openGithubPull(tree, name, [
+      outcome.base,
+      goal.branch,
+      goal.title,
+      describeChange(outcome.locks, goal),
+    ]);
+    return number
+      ? {
+          ...result,
+          github: true,
+          mergeCommand: `gh pr merge ${number} --repo ${name} --squash`,
+          pr: number,
+        }
+      : { ...result, note: `PR not created: ${error}` };
+  }
   const created = await attempt(tree, [
     'gitea-api',
     '--repo',
@@ -131,14 +148,22 @@ const openRepo = async ({ goal, out, outcome, urgent }) => {
   return result;
 };
 
+const SETTLED = {
+  merge: (saved) => Boolean(saved.queued),
+  open: (saved) => Boolean(saved.queued || saved.mergeCommand),
+  verify: (saved) => !saved.timedOut,
+};
+
 /** Whether a saved result stands, or the phase is worth running again. */
-export const settled = (phase, saved) =>
-  phase === 'open'
-    ? Boolean(saved.queued || saved.mergeCommand)
-    : !saved.timedOut;
+export const settled = (phase, saved) => SETTLED[phase](saved);
 
 /** `merged`, or the state of the CI gate that still holds the pull request. */
-const pullState = async ({ name, pr }) => {
+const pullState = async ({ github, name, pr }) => {
+  if (github) {
+    const view = ['gh', 'pr', 'view', pr, '--repo', name, '--json', 'state'];
+    const viewed = await attempt(process.cwd(), view);
+    return JSON.parse(viewed.stdout).state.toLowerCase();
+  }
   const { stdout } = await attempt(process.cwd(), [
     'cicd',
     'status',
@@ -216,11 +241,16 @@ const lintError = (lock) => lock.after.lint?.error?.split('\n')[0];
 const resultFile = (out, step, plan) =>
   path.join(out, 'results', `${step}-${slug(plan.repo)}.json`);
 
+// The saved result of an earlier step, empty when it has none.
+const readResult = async (out, step, plan) => {
+  const file = resultFile(out, step, plan);
+  return existsSync(file) ? readJson(file) : {};
+};
+
 const reportStatus = async ({ jobs, out, plans }) => {
   const states = [];
   await pool(plans, jobs, async (plan) => {
-    const file = resultFile(out, 'open', plan);
-    const opened = existsSync(file) ? await readJson(file) : {};
+    const opened = await readResult(out, 'open', plan);
     if (opened.pr) {
       const state = await pullState(opened).catch(() => 'unreadable');
       states.push({ ...opened, state });
@@ -239,8 +269,7 @@ const reportStatus = async ({ jobs, out, plans }) => {
 
 // The open or local-merge step for a repo whose verify passed, else nothing.
 const shipVerified = async (plan, { goal, out, root, urgent }) => {
-  const verified = resultFile(out, 'verify', plan);
-  const outcome = existsSync(verified) ? await readJson(verified) : {};
+  const outcome = await readResult(out, 'verify', plan);
   if (!outcome.ready) {
     return null;
   }
@@ -249,12 +278,29 @@ const shipVerified = async (plan, { goal, out, root, urgent }) => {
     : openRepo({ goal, out, outcome, urgent });
 };
 
+// Only what `open` left with a merge command; anything queued merges by itself.
+const mergeOpened = async (plan, { goal, out }) => {
+  const opened = await readResult(out, 'open', plan);
+  if (!opened.mergeCommand) {
+    return null;
+  }
+  const verified = await readJson(resultFile(out, 'verify', plan));
+  const tree = path.join(out, 'wt', slug(plan.repo));
+  return mergeRepo({ branch: goal.branch, opened, tree, verified });
+};
+
+const PHASES = {
+  merge: mergeOpened,
+  open: shipVerified,
+  verify: (plan, context) => verifyRepo({ ...context, plan }),
+};
+
 const summaryLine = (plan, result) => {
   const passed = result.ready || result.queued;
   const why =
     result.held?.join('; ') ??
     (result.mergeCommand
-      ? `PR ${result.pr} waits for a no-CI merge`
+      ? `PR ${result.pr} waits for the merge phase`
       : result.note?.trimEnd().split('\n').at(-1));
   const line =
     `${passed ? 'ok  ' : 'HELD'} ${plan.repo} ${passed ? '' : why}`.trimEnd();
@@ -266,17 +312,14 @@ const summaryLine = (plan, result) => {
 };
 
 const runPhase = async (plan, context) => {
-  const { goal, out, phase, recipes, root } = context;
+  const { out, phase } = context;
   const file = resultFile(out, phase, plan);
   if (existsSync(file) && settled(phase, await readJson(file))) {
     return;
   }
   let result;
   try {
-    result =
-      phase === 'verify'
-        ? await verifyRepo({ goal, out, plan, recipes, root })
-        : await shipVerified(plan, context);
+    result = await PHASES[phase](plan, context);
   } catch (error) {
     result = {
       held: [(error.stderr || error.message).trim().slice(-600)],
@@ -307,8 +350,10 @@ const main = async () => {
     },
   });
   const [phase] = positionals;
-  if (!['open', 'status', 'verify'].includes(phase) || !values.plan) {
-    throw new Error('usage: audit-ship.mjs verify|open|status --plan DIR');
+  if (!['merge', 'open', 'status', 'verify'].includes(phase) || !values.plan) {
+    throw new Error(
+      'usage: audit-ship.mjs verify|open|merge|status --plan DIR',
+    );
   }
   const jobs = Number(values.jobs);
   if (!Number.isInteger(jobs) || jobs < 1) {
