@@ -480,6 +480,9 @@ export const baseConfig = {
     'unicorn/no-array-callback-reference': 'off',
     'unicorn/no-array-for-each': 'off',
     'unicorn/no-keyword-prefix': 'off',
+    // Its fix adds parentheses that Prettier removes again, so --fix never
+    // settles. Core `no-nested-ternary` still reports the nesting.
+    'unicorn/no-nested-ternary': 'off',
     'unicorn/no-null': 'off',
     // An argument of `undefined` is required by a parameter typed `T | undefined`.
     'unicorn/no-useless-undefined': ['error', { checkArguments: false }],
