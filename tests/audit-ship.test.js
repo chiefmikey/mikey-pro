@@ -429,6 +429,24 @@ describe('audit-ship with a pickup plan', () => {
     );
   }, 300_000);
 
+  it('measures the bump in a tree without what the first build left', async () => {
+    // Fails only on output an earlier run left behind, as a compiled copy of
+    // eslint.config.js under lib/ does to lint.
+    const check =
+      "const fs = require('fs'); if (fs.existsSync('built')) process.exit(1); fs.writeFileSync('built', '')";
+    await project(base, 'rebuilt', {
+      manifest: { scripts: { build: `node -e "${check}"` } },
+    });
+    await writeJson(path.join(out, 'plan.json'), planOf('rebuilt'));
+    await writeJson(path.join(out, 'recipes.json'), {
+      'rebuilt/package-lock.json': move,
+    });
+
+    const { stdout } = ship('verify');
+
+    expect(stdout).toBe('ok   rebuilt\n');
+  }, 300_000);
+
   it('fast-forwards a repo with no remote, which needs no pull request', async () => {
     await writeJson(path.join(out, 'plan.json'), planOf('app'));
 

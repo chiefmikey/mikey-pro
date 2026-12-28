@@ -279,6 +279,9 @@ const verifyLockfile = async (
   // Asked now, while the old install's prettier is still there.
   const clean = await cleanManifests(directory);
   await dropModules(directory);
+  // What the first build left (output that carries its own eslint config, say)
+  // would be measured as part of the bump. This is our own scratch worktree.
+  await git(tree, 'clean', '--quiet', '-fdx');
   const step = commands
     ? await replay(directory, commands, goal)
     : await goal.climb(directory);
