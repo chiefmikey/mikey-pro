@@ -139,6 +139,24 @@ const scriptProblems = (before, after) => {
   return found;
 };
 
+const LINT_CONFIG = /(?:^|\s)(?:mikey-pro|@mikey-pro\/eslint-config[^@\s]*)@/u;
+
+/**
+ * Why nothing shows the upgrade was linted, else undefined. A repo that could not
+ * lint before either has not been checked: that is not a pass.
+ */
+export const unlinted = ({ lint }, specs = []) => {
+  if (!lint) {
+    // No eslint at all is fine only when the bump does not bring one.
+    return specs.some((spec) => LINT_CONFIG.test(spec))
+      ? 'lint did not run: no eslint to run'
+      : undefined;
+  }
+  return lint.errors === null
+    ? `lint did not run: ${lint.error?.split('\n')[0] ?? 'no report'}`
+    : undefined;
+};
+
 /** Why the change must not merge as it is; empty means go. */
 export const problems = (before, after) => {
   if (before.timedOut || after.timedOut) {
@@ -295,6 +313,13 @@ const verifyLockfile = async (
     ...problems(before, after).map((why) => `${lockfile}: ${why}`),
     ...(await nodePinProblems(tree, lockfile)),
   );
+  const why =
+    checks.lint && after.install === 0
+      ? unlinted(after, step.specs)
+      : undefined;
+  if (why) {
+    outcome.unverified.push(`${lockfile}: ${why}`);
+  }
   outcome.locks.push({
     after,
     before,
@@ -322,7 +347,12 @@ const commitChanges = async (tree, goal, outcome) => {
 export const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
   const repo = path.join(root, plan.repo);
   const tree = path.join(out, 'wt', slug(plan.repo));
-  const outcome = { held: [], locks: [], repo: plan.repo };
+  const outcome = {
+    held: [],
+    locks: [],
+    repo: plan.repo,
+    unverified: [],
+  };
   const recipe = (lockfile) => recipes[`${plan.repo}/${lockfile}`];
   if (
     plan.lockfiles.some(
@@ -351,7 +381,7 @@ export const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
   if (ranOut.includes(true)) {
     outcome.timedOut = true;
   }
-  if (outcome.held.length === 0) {
+  if (outcome.held.length === 0 && outcome.unverified.length === 0) {
     await commitChanges(tree, goal, outcome);
   }
   for (const { lockfile } of plan.lockfiles) {
