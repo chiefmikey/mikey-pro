@@ -307,14 +307,14 @@ const PHASES = {
 
 // The verdict on a result that did not pass, and why.
 const refusal = (result) => {
-  const { held, unverified = [] } = result;
+  const { held, mergeCommand, note, pr, unverified = [] } = result;
   if (held) {
     const status = held.length === 0 ? 'UNVERIFIED' : 'HELD';
     return [status, [...held, ...unverified].join('; ')];
   }
-  const why = result.mergeCommand
-    ? `PR ${result.pr} waits for the merge phase`
-    : result.note?.trimEnd().split('\n').at(-1);
+  const why = mergeCommand
+    ? `PR ${pr} waits for the merge phase`
+    : note?.trimEnd().split('\n').at(-1);
   return ['HELD', why];
 };
 
