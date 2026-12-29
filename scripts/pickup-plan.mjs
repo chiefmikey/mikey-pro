@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Turns a pickup-sweep report into a plan audit-ship can run: each lockfile
-// below the target gets a recipe that removes its mikey-pro packages and
-// installs them again at that release. Run the sweep with --min X.Y.Z so
+// below the target gets a recipe that installs its mikey-pro packages at that
+// release, over the old ones: removing them first re-resolves their whole tree
+// and can leave a second TypeScript beside the new dependencies. Run the sweep with --min X.Y.Z so
 // "behind" means below it. Nothing in any repo is touched.
 // Exit 1: something behind has no recipe. 2: bad arguments or no report.
 //
@@ -18,7 +19,7 @@ import { git, pool } from './audit-sweep.mjs';
 import { compare } from './pickup-sweep.mjs';
 
 const SAVE_FLAGS = { dependencies: '--save-prod', devDependencies: '-D' };
-// npm uninstall would drop these too, and the recipe would not put them back.
+// The recipe installs neither: a plain install would leave them behind.
 const OTHER_SECTIONS = ['optionalDependencies', 'peerDependencies'];
 // Required peers of the release: an older major cannot sit next to it.
 const PEERS = { eslint: 10, stylelint: 17 };
@@ -79,8 +80,7 @@ const planManifest = ({ manifest, workspace }, version) => {
   // A lifted peer in the other section goes first: the release cannot install
   // while the old major is still declared.
   installs.sort((a, b) => Number(b.peersOnly) - Number(a.peersOnly));
-  const names = new Set(declared.map(({ name }) => name));
-  return { installs, uninstall: ['uninstall', ...names, ...flags] };
+  return { installs };
 };
 
 /**
@@ -100,11 +100,7 @@ export const buildRecipe = (manifests, version) => {
   }
   const installs = parts.flatMap((part) => part.installs);
   return {
-    // Every uninstall first: a half-moved tree has peer conflicts.
-    commands: [
-      ...parts.map((part) => part.uninstall),
-      ...installs.map((install) => install.command),
-    ],
+    commands: installs.map((install) => install.command),
     specs: [...new Set(installs.flatMap((install) => install.specs))],
   };
 };
