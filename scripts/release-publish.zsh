@@ -6,13 +6,14 @@
 # A bash subprocess hits the bare `secret` binary, which refuses once the 1Password daily quota is spent.
 #
 # npm account 2FA is "auth and writes": every publish needs a fresh single-use code, and the login
-# needs one too. No password or code is ever printed or written to disk. Stored npm tokens have been dead
-# since 2026-07, so this uses the legacy login path, then logs out.
+# needs one too. The TOTP seed is read from 1Password once per run and the codes are computed locally
+# (release-otp.zsh), so a release costs one request (plus username and password when their local cache
+# has expired). No password, seed or code is ever printed, written to disk or passed as an argument.
+# Stored npm tokens have been dead since 2026-07, so this uses the legacy login path, then logs out.
 #
-# When 1Password refuses a code partway, the npm session is KEPT (its own userconfig, mode 600; it still
-# cannot publish without a code) and the script returns 3: run it again later and every code it gets goes
-# to a package. Logging out there cost each retry its first code, so a throttled release never finished
-# (10.3.25, 2026-12-28). Returns 0 = all published, 3 = throttled, run again, 1 = a real failure.
+# When no code can be computed partway, the npm session is KEPT (its own userconfig, mode 600; it still
+# cannot publish without a code): run the script again. Returns 0 = all published, 3 = 1Password
+# throttled, run again later, 1 = a real failure.
 #
 # Prereq: the bump PR is merged and your checkout is main at that commit; tests were run before.
 #
@@ -43,9 +44,14 @@
   done
   (( $#_mp_todo )) || { _mp_logout; echo "all nine npm packages are at $_mp_ver"; return 0; }
 
-  if ! npm whoami >/dev/null 2>&1; then
-    _mp_fresh_otp || { _mp_rc=$?; echo "no fresh code for the login"; return $_mp_rc; }
-    NPM_USER=$(secret npmjs.com username) NPM_PW=$(secret npmjs.com password) NPM_OTP=$REPLY \
+  local _mp_seed # read by the helpers; gone when this function returns
+  _mp_load_seed || return $?
+
+  # Returns 2 when npm refused the code (already used), so the next window's code is worth one try.
+  _mp_login() {
+    local out
+    _mp_fresh_otp || { echo "no fresh code for the login"; return 1; }
+    out=$(NPM_USER=$(secret npmjs.com username) NPM_PW=$(secret npmjs.com password) NPM_OTP=$REPLY \
     expect -c '
       set timeout 60
       spawn npm login --auth-type=legacy
@@ -57,15 +63,32 @@
         "Logged in"            { sleep 1 }
         timeout                { exit 2 }
       }
-      exit 0' >/dev/null 2>&1
-    npm whoami >/dev/null 2>&1 || { echo "npm login failed"; return 1; }
+      exit 0' 2>&1)
+    npm whoami >/dev/null 2>&1 && return 0
+    _mp_otp_refused "${out//$'\r'/}" && return 2
+    return 1
+  }
+
+  if ! npm whoami >/dev/null 2>&1; then
+    _mp_login
+    _mp_rc=$?
+    if (( _mp_rc == 2 )); then _mp_login; _mp_rc=$?; fi
+    (( _mp_rc == 0 )) || { echo "npm login failed"; return 1; }
   fi
   echo "logged in to npm; publishing $_mp_ver"
 
   for _mp_p in $_mp_todo; do
     _mp_name=$_mp_names[$_mp_p]
-    _mp_fresh_otp || { _mp_rc=$?; echo "no fresh code for $_mp_name; run again later, the npm session is kept"; return $_mp_rc; }
-    ( cd "$_mp_root/$_mp_p" && npm publish --access public --otp="$REPLY" 2>&1 | tail -2 ) || { echo "publish failed: $_mp_name"; _mp_logout; return 1; }
+    for _mp_try in 1 2; do
+      _mp_fresh_otp || { echo "no fresh code for $_mp_name; run again, the npm session is kept"; return 1; }
+      # The code goes in the environment, not in the arguments `ps` shows.
+      _mp_out=$(cd "$_mp_root/$_mp_p" && npm_config_otp=$REPLY npm publish --access public 2>&1)
+      _mp_rc=$?
+      print -r -- "$_mp_out" | tail -2
+      (( _mp_rc && _mp_try == 1 )) && _mp_otp_refused "$_mp_out" || break
+      echo "npm refused the code for $_mp_name, trying the next one"
+    done
+    (( _mp_rc == 0 )) || { echo "publish failed: $_mp_name"; _mp_logout; return 1; }
     _mp_published "$_mp_name" && echo "ok $_mp_name@$_mp_ver" || echo "NOT visible yet: $_mp_name"
   done
   _mp_logout
