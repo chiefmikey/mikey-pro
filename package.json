@@ -6,7 +6,7 @@
   "scripts": {
     "fix": "eslint --fix '**/*'",
     "ncu": "find . -name 'package.json' ! -path '*node_modules*' -exec sh -c 'cd $(dirname {}) && pwd && ncu -u' \\;",
-    "npm:install": "find . -name 'package.json' ! -path '*node_modules*' -exec sh -c 'cd $(dirname {}) && pwd && npm install' \\; && node -e \"for (const d of fs.globSync('configs/*/node_modules/mikey-pro')) fs.rmSync(d,{recursive:true,force:true})\"",
+    "npm:install": "find . -name 'package.json' ! -path '*node_modules*' -exec sh -c 'cd $(dirname {}) && pwd && npm install' \\; && node -e \"for (const d of fs.globSync('configs/*/node_modules/mikey-pro')) fs.rmSync(d,{recursive:true,force:true})\" && npm install --prefix configs/stylelint-config --legacy-peer-deps=false",
     "publish:all": "npm run publish:mikey-pro && npm run publish:eslint && npm run publish:angular && npm run publish:react && npm run publish:svelte && npm run publish:vue && npm run publish:prettier && npm run publish:stylelint && npm run publish:ruff && npm run publish:ruff:pypi",
     "publish:dry": "npm run publish:mikey-pro:dry && npm run publish:eslint:dry && npm run publish:angular:dry && npm run publish:react:dry && npm run publish:svelte:dry && npm run publish:vue:dry && npm run publish:prettier:dry && npm run publish:stylelint:dry && npm run publish:ruff:dry && npm run publish:ruff:pypi:dry",
     "publish:mikey-pro": "cd ./configs && npm publish --access public",

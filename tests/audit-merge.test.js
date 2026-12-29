@@ -24,8 +24,15 @@ const commit = async (cwd, ...files) => {
   }
   git(cwd, 'add', '--', ...files);
   const who = ['-c', 'user.name=t', '-c', 'user.email=t@t'];
-  const quiet = ['-c', 'core.hooksPath=/x', '-c', 'maintenance.auto=false'];
-  git(cwd, ...who, ...quiet, '-c', 'gc.auto=0', 'commit', '-qm', 'change');
+  git(cwd, ...who, '-c', 'core.hooksPath=/x', 'commit', '-qm', 'change');
+};
+
+// Fetch, push and commit start a detached maintenance run whose lock file can
+// vanish while the template is being copied.
+const quiet = (repo) => {
+  git(repo, 'config', 'maintenance.auto', 'false');
+  git(repo, 'config', 'gc.auto', '0');
+  git(repo, 'config', 'receive.autogc', 'false');
 };
 
 // A pushed main and a clone on the bump branch, built once and copied per test.
@@ -34,6 +41,8 @@ const template = async (directory) => {
   const clone = path.join(directory, 'clone');
   git('.', 'init', '-q', '--bare', '-b', 'main', `${directory}/origin.git`);
   git('.', 'init', '-q', '-b', 'main', clone);
+  quiet(`${directory}/origin.git`);
+  quiet(clone);
   git(clone, 'remote', 'add', 'origin', '../origin.git');
   await commit(clone, 'README.md');
   git(clone, 'push', '-q', 'origin', 'main');

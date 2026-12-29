@@ -64,6 +64,9 @@ describe('declared Node floor', () => {
         '--package-lock-only',
         '--package-lock=true',
         '--ignore-scripts',
+        // `npm test` hands this repo's legacy-peer-deps setting down, which
+        // would leave every peer (eslint, stylelint) out of the check.
+        '--legacy-peer-deps=false',
       ],
       { cwd: work, stdio: 'pipe' },
     );

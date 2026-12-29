@@ -6,7 +6,7 @@ import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-import { climb, critical, npm } from './audit-fix.mjs';
+import { climb, critical, runRecipe } from './audit-fix.mjs';
 import { attempt, lintCounts, readJson, rose } from './audit-lint.mjs';
 import { nodePinProblems } from './audit-node-pins.mjs';
 import { git } from './audit-sweep.mjs';
@@ -270,9 +270,7 @@ const startingPoint = async (repo) => {
 };
 
 const replay = async (directory, commands, goal) => {
-  for (const arguments_ of commands) {
-    await npm(directory, ...arguments_);
-  }
+  await runRecipe(directory, commands);
   const findings = await goal.findings(directory);
   return {
     findings,

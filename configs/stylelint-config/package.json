@@ -14,7 +14,13 @@
     "stylelint-scss": "^7.0.0",
     "postcss": "^8.5.8",
     "postcss-html": "^1.8.1",
-    "postcss-scss": "^4.0.9"
+    "postcss-scss": "^4.0.9",
+    "@cacheable/memory": "2.2.0",
+    "@cacheable/utils": "2.5.0",
+    "cacheable": "2.5.0",
+    "file-entry-cache": "11.1.5",
+    "flat-cache": "6.1.23",
+    "qified": "0.10.1"
   },
   "peerDependencies": {
     "stylelint": "^17.0.0"

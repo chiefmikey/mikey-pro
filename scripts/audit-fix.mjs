@@ -116,6 +116,42 @@ export const upgradeSpecs = (manifest, direct, { fixes, latest }) => {
     .map(([name, version]) => `${name}@^${version}`);
 };
 
+// What removes the mikey-pro packages the `install` commands name.
+const removals = (commands) =>
+  commands.flatMap((command) => {
+    const at = command.indexOf('-w');
+    const flags = at === -1 ? [] : command.slice(at, at + 2);
+    const found = command
+      .map((argument) => argument.slice(0, argument.lastIndexOf('@')))
+      .filter(isMikeyPro);
+    return command[0] === 'install' && found.length > 0
+      ? [['uninstall', ...found, ...flags]]
+      : [];
+  });
+
+/**
+ * Runs a recipe over what is installed. Only when npm refuses the tree
+ * (ERESOLVE) are the mikey-pro packages removed and the recipe run again:
+ * removing them re-resolves everything beneath them.
+ */
+export const runRecipe = async (directory, commands) => {
+  const runAll = async (list) => {
+    for (const arguments_ of list) {
+      await npm(directory, ...arguments_);
+    }
+  };
+  try {
+    await runAll(commands);
+  } catch (error) {
+    const remove = removals(commands);
+    if (remove.length === 0 || !String(error.stderr).includes('ERESOLVE')) {
+      throw error;
+    }
+    // Every removal first: a half-moved tree has peer conflicts.
+    await runAll([...remove, ...commands]);
+  }
+};
+
 export const critical = async (directory) =>
   summarizeAudit(
     await npmAudit(directory),

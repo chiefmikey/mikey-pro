@@ -1,8 +1,10 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
+import { npm, runRecipe } from '../scripts/audit-fix.mjs';
 import { buildPlan, buildRecipe, outdated } from '../scripts/pickup-plan.mjs';
 
 const scripts = path.resolve(import.meta.dirname, '../scripts');
@@ -46,14 +48,11 @@ const lockOf = (packages) => ({ lockfileVersion: 3, packages });
 const locked = (version) => ({ version });
 
 describe('buildRecipe', () => {
-  it('removes then installs the declared package at the target', () => {
+  it('installs the declared package at the target, removing nothing', () => {
     const manifest = { devDependencies: { 'mikey-pro': '^10.3.4' } };
 
     expect(buildRecipe([root(manifest)], TO)).toStrictEqual({
-      commands: [
-        ['uninstall', 'mikey-pro'],
-        ['install', '-D', 'mikey-pro@10.3.21'],
-      ],
+      commands: [['install', '-D', 'mikey-pro@10.3.21']],
       specs: ['mikey-pro@10.3.21'],
     });
   });
@@ -69,12 +68,6 @@ describe('buildRecipe', () => {
     };
 
     expect(buildRecipe([root(manifest)], TO).commands).toStrictEqual([
-      [
-        'uninstall',
-        '@mikey-pro/prettier-config',
-        '@mikey-pro/eslint-config',
-        '@mikey-pro/ruff-config',
-      ],
       ['install', '--save-prod', '@mikey-pro/prettier-config@10.3.21'],
       [
         'install',
@@ -85,7 +78,7 @@ describe('buildRecipe', () => {
     ]);
   });
 
-  it('runs every uninstall before any install, workspaces with -w', () => {
+  it('installs each workspace with -w', () => {
     const manifests = [
       root({ devDependencies: { 'mikey-pro': '^10.3.4' } }),
       { manifest: { dependencies: { lodash: '^4' } }, workspace: 'lib' },
@@ -98,8 +91,6 @@ describe('buildRecipe', () => {
     ];
 
     expect(buildRecipe(manifests, TO).commands).toStrictEqual([
-      ['uninstall', 'mikey-pro'],
-      ['uninstall', '@mikey-pro/eslint-config', '-w', 'packages/api'],
       ['install', '-D', 'mikey-pro@10.3.21'],
       [
         'install',
@@ -124,7 +115,6 @@ describe('buildRecipe peers', () => {
     const recipe = buildRecipe([root(manifest)], TO);
 
     expect(recipe.commands).toStrictEqual([
-      ['uninstall', 'mikey-pro'],
       ['install', '-D', 'mikey-pro@10.3.21', 'eslint@^10', 'stylelint@^17'],
     ]);
     expect(recipe.specs).toStrictEqual([
@@ -141,7 +131,6 @@ describe('buildRecipe peers', () => {
     };
 
     expect(buildRecipe([root(manifest)], TO).commands).toStrictEqual([
-      ['uninstall', 'mikey-pro'],
       ['install', '--save-prod', 'stylelint@^17'],
       ['install', '-D', 'mikey-pro@10.3.21'],
     ]);
@@ -186,7 +175,7 @@ describe('buildRecipe refusals', () => {
     expect(buildRecipe([root(manifest)], TO).skip).not.toContain('hunter2');
   });
 
-  it('skips a declaration npm uninstall would silently drop', () => {
+  it('skips a declaration a plain install would leave behind', () => {
     const manifest = {
       devDependencies: { 'mikey-pro': '^10.3.4' },
       peerDependencies: { 'mikey-pro': '^10' },
@@ -344,8 +333,6 @@ describe('pickup-plan CLI', () => {
     const recipes = await readJson(path.join(base, 'out/recipes.json'));
 
     expect(recipes['mono/web/package-lock.json']).toStrictEqual([
-      ['uninstall', 'mikey-pro'],
-      ['uninstall', 'mikey-pro', '-w', 'apps/one'],
       ['install', '-D', 'mikey-pro@10.3.21'],
       ['install', '-D', 'mikey-pro@10.3.21', '-w', 'apps/one'],
     ]);
@@ -409,5 +396,123 @@ describe('pickup-plan CLI', () => {
     await writeJson(report, {});
 
     expect(plan().status).toBe(2);
+  });
+});
+
+// A registry in this process: what npm resolves depends on what is published
+// when it runs, which tarballs in the repo cannot show.
+const registry = async (published) => {
+  const server = createServer((request, response) => {
+    const name = decodeURIComponent(request.url.slice(1));
+    const entries = Object.entries(published[name] ?? {}).map(
+      ([version, fields]) => [
+        version,
+        {
+          ...fields,
+          dist: { tarball: `http://127.0.0.1/${name}-${version}.tgz` },
+          name,
+          version,
+        },
+      ],
+    );
+    if (entries.length === 0) {
+      response.writeHead(404).end('{}');
+      return;
+    }
+    response.end(
+      JSON.stringify({
+        'dist-tags': { latest: entries.at(-1)[0] },
+        name,
+        versions: Object.fromEntries(entries),
+      }),
+    );
+  });
+  await new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return server;
+};
+
+const release = (stylelint) => ({
+  dependencies: { helper: '^1.0.0' },
+  peerDependencies: { stylelint },
+});
+
+const upgrade = async (directory, manifest) => {
+  await runRecipe(directory, buildRecipe([root(manifest)], TO).commands);
+  const { packages } = await readJson(
+    path.join(directory, 'package-lock.json'),
+  );
+  return Object.fromEntries(
+    Object.entries(packages).map(([key, entry]) => [
+      key.replace('node_modules/', ''),
+      entry.version,
+    ]),
+  );
+};
+
+describe('a recipe run over what is installed', () => {
+  let base;
+  let published;
+  let server;
+
+  // Installed while helper 1.0.0 was the newest; 1.1.0 is out by upgrade time.
+  const installed = async (name, manifest) => {
+    published.helper = { '1.0.0': {} };
+    const directory = path.join(base, name);
+    await writeJson(path.join(directory, 'package.json'), manifest);
+    await writeFile(
+      path.join(directory, '.npmrc'),
+      [
+        `registry=http://127.0.0.1:${server.address().port}/`,
+        `cache=${path.join(base, 'cache', name)}`,
+        'prefer-online=true',
+      ].join('\n'),
+    );
+    await npm(directory, 'install');
+    published.helper['1.1.0'] = {};
+    return directory;
+  };
+
+  beforeAll(async () => {
+    base = await mkdtemp(path.join(os.tmpdir(), 'pickup-recipe-'));
+    published = {
+      'mikey-pro': { '10.3.4': release('>=16'), [TO]: release('>=16') },
+      stylelint: { '16.0.0': {}, '17.0.0': {} },
+    };
+    server = await registry(published);
+  });
+
+  afterAll(async () => {
+    server.close();
+    await rm(base, { force: true, recursive: true });
+  });
+
+  it('keeps what the lockfile holds beneath mikey-pro', async () => {
+    const manifest = { devDependencies: { 'mikey-pro': '10.3.4' } };
+    const directory = await installed('plain', manifest);
+
+    await expect(upgrade(directory, manifest)).resolves.toMatchObject({
+      helper: '1.0.0',
+      'mikey-pro': TO,
+    });
+  });
+
+  it('removes and installs again only when npm refuses the tree', async () => {
+    published['mikey-pro'] = {
+      '10.3.4': release('^16.0.0'),
+      [TO]: release('^17.0.0'),
+    };
+    // stylelint in another section installs first, under the old peer range.
+    const manifest = {
+      dependencies: { stylelint: '^16.0.0' },
+      devDependencies: { 'mikey-pro': '10.3.4' },
+    };
+    const directory = await installed('refused', manifest);
+
+    await expect(upgrade(directory, manifest)).resolves.toMatchObject({
+      'mikey-pro': TO,
+      stylelint: '17.0.0',
+    });
   });
 });
