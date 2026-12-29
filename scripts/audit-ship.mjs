@@ -3,7 +3,8 @@
 //
 //   verify: in a scratch worktree of the default branch, apply the fix, check
 //           that nothing got worse, and commit what passed. Lint rules that
-//           now report more errors are named, but hold nothing.
+//           now report more errors are named, but hold nothing. A repo where
+//           lint did not run on the upgrade is UNVERIFIED: nothing is committed.
 //   open:   push, open the pull request and run `cicd ready`, which queues it
 //           to merge once CI passes. A repo with no CI is left open, with the
 //           merge command `cicd ready` printed. A repo with no remote has no
@@ -37,7 +38,13 @@ import { parseArgs } from 'node:util';
 import { attempt, readJson } from './audit-lint.mjs';
 import { mergeRepo, openGithubPull } from './audit-merge.mjs';
 import { git, pool } from './audit-sweep.mjs';
-import { gitWithHooks, goalFor, slug, verifyRepo } from './audit-verify.mjs';
+import {
+  gitWithHooks,
+  goalFor,
+  slug,
+  unlinted,
+  verifyRepo,
+} from './audit-verify.mjs';
 
 export { attempt, lintCounts, rose, timeLimit } from './audit-lint.mjs';
 export {
@@ -46,6 +53,7 @@ export {
   needsFullCheck,
   problems,
   reformat,
+  unlinted,
 } from './audit-verify.mjs';
 
 export const describeChange = (locks, { summary }) =>
@@ -236,8 +244,6 @@ const risenRules = (lock) =>
     .map(([rule, [was, now]]) => `${rule} ${was}->${now}`)
     .join(', ');
 
-const lintError = (lock) => lock.after.lint?.error?.split('\n')[0];
-
 const resultFile = (out, step, plan) =>
   path.join(out, 'results', `${step}-${slug(plan.repo)}.json`);
 
@@ -270,7 +276,11 @@ const reportStatus = async ({ jobs, out, plans }) => {
 // The open or local-merge step for a repo whose verify passed, else nothing.
 const shipVerified = async (plan, { goal, out, root, urgent }) => {
   const outcome = await readResult(out, 'verify', plan);
-  if (!outcome.ready) {
+  // A result saved before lint was required may say ready without it.
+  const unchecked = outcome.locks?.some((lock) =>
+    unlinted(lock.after, lock.specs),
+  );
+  if (!outcome.ready || unchecked) {
     return null;
   }
   return outcome.local
@@ -295,19 +305,24 @@ const PHASES = {
   verify: (plan, context) => verifyRepo({ ...context, plan }),
 };
 
+// The verdict on a result that did not pass, and why.
+const refusal = (result) => {
+  const { held, mergeCommand, note, pr, unverified = [] } = result;
+  if (held) {
+    const status = held.length === 0 ? 'UNVERIFIED' : 'HELD';
+    return [status, [...held, ...unverified].join('; ')];
+  }
+  const why = mergeCommand
+    ? `PR ${pr} waits for the merge phase`
+    : note?.trimEnd().split('\n').at(-1);
+  return ['HELD', why];
+};
+
 const summaryLine = (plan, result) => {
-  const passed = result.ready || result.queued;
-  const why =
-    result.held?.join('; ') ??
-    (result.mergeCommand
-      ? `PR ${result.pr} waits for the merge phase`
-      : result.note?.trimEnd().split('\n').at(-1));
-  const line =
-    `${passed ? 'ok  ' : 'HELD'} ${plan.repo} ${passed ? '' : why}`.trimEnd();
-  const notes = [
-    lockNotes(result.locks, 'rose', risenRules),
-    lockNotes(result.locks, 'lint did not run', lintError),
-  ];
+  const [status, why] =
+    result.ready || result.queued ? ['ok  ', ''] : refusal(result);
+  const line = `${status} ${plan.repo} ${why}`.trimEnd();
+  const notes = [lockNotes(result.locks, 'rose', risenRules)];
   return [line, ...notes].filter(Boolean).join(' ');
 };
 

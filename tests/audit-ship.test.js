@@ -24,6 +24,7 @@ import {
   rose,
   settled,
   timeLimit,
+  unlinted,
 } from '../scripts/audit-ship.mjs';
 
 const script = path.resolve(import.meta.dirname, '../scripts/audit-ship.mjs');
@@ -198,6 +199,26 @@ describe('a slow machine and a second run', () => {
     ['open', { note: 'cicd ready ran out of time', queued: false }, false],
   ])('knows whether a saved %s result %o is final', (phase, saved, final) => {
     expect(settled(phase, saved)).toBe(final);
+  });
+});
+
+describe('a bump that was never linted', () => {
+  const ran = { code: 1, errors: 3, fatal: 0, rules: {} };
+  const failed = { code: 2, error: 'Error: boom\nat x', errors: null };
+  const bump = ['install -D mikey-pro@10.3.28'];
+
+  it.each([
+    [ran, bump, undefined],
+    [failed, bump, 'lint did not run: Error: boom'],
+    [null, bump, 'lint did not run: no eslint to run'],
+    [
+      null,
+      ['install -D @mikey-pro/eslint-config-react@10.3.28'],
+      'lint did not run: no eslint to run',
+    ],
+    [null, ['install -D @mikey-pro/prettier-config@10.3.28'], undefined],
+  ])('reads lint %o after %o as %s', (lint, specs, why) => {
+    expect(unlinted({ lint }, specs)).toBe(why);
   });
 });
 
@@ -396,8 +417,8 @@ describe('audit-ship with a pickup plan', () => {
     ).resolves.toMatchObject({ locks: [{ rose: { 'new-rule': [0, 1] } }] });
   }, 300_000);
 
-  it('says so when eslint never ran, without holding the repo', async () => {
-    await project(base, 'broken', {
+  it('reports a repo where eslint never ran as unverified, never ok', async () => {
+    const broken = await project(base, 'broken', {
       bins: { eslint: [`require(${JSON.stringify(eslint)});`] },
       files: { 'eslint.config.js': THROWS },
     });
@@ -408,7 +429,13 @@ describe('audit-ship with a pickup plan', () => {
 
     const { stdout } = ship('verify');
 
-    expect(stdout).toContain('ok   broken lint did not run: Error: boom\n');
+    expect(stdout).toBe(
+      'UNVERIFIED broken package-lock.json: lint did not run: Error: boom\n',
+    );
+    expect(
+      git(broken, 'log', '-1', '--format=%s', `chore/mikey-pro-${TO}`),
+    ).toBe('init\n');
+    expect(ship('open').stdout).toBe('');
   }, 300_000);
 
   it('runs the checks of a repo with no CI and holds what now fails', async () => {
