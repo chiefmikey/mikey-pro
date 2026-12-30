@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import recommended from 'stylelint-config-recommended';
 import standard from 'stylelint-config-standard';
 import standardScss from 'stylelint-config-standard-scss';
@@ -31,7 +33,7 @@ const config = {
   extends: [
     'stylelint-config-standard',
     'stylelint-config-standard-scss',
-    'stylelint-config-recommended-vue',
+    path.join(import.meta.dirname, 'vue.js'),
   ],
   ignoreFiles: [
     '**/*.js',
