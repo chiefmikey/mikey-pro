@@ -491,6 +491,163 @@ describe('audit-ship with a pickup plan', () => {
   }, 300_000);
 });
 
+describe('a base that moved after verify', () => {
+  const originalPath = process.env.PATH;
+  const branch = `chore/mikey-pro-${TO}`;
+  let base;
+  let out;
+  let repo;
+  let log;
+
+  const ship = (phase) => node(phase, '--plan', out, '--root', base).stdout;
+  const result = (step) => readJson(path.join(out, `results/${step}-app.json`));
+  const origin = (...arguments_) =>
+    git(path.join(base, 'origin.git'), ...arguments_).trim();
+  const calls = async () => (existsSync(log) ? readFile(log, 'utf8') : '');
+  const held =
+    "HELD app the base's package files moved since verify: package-lock.json, package.json; run verify again\n";
+
+  // Another commit on the base, made through a second clone when pushed.
+  const moveBase = async (files, { remote = true } = {}) => {
+    const other = remote ? path.join(base, 'other') : repo;
+    if (remote) {
+      git(base, 'clone', '-q', path.join(base, 'origin.git'), other);
+      git(other, 'config', 'user.name', 't');
+      git(other, 'config', 'user.email', 't@example.com');
+    }
+    for (const name of files) {
+      const file = path.join(other, name);
+      if (name.endsWith('.json')) {
+        const text = await readFile(file, 'utf8');
+        await writeFile(
+          file,
+          text.replaceAll('"version": "1.0.0"', '"version": "1.0.1"'),
+        );
+      } else {
+        await writeFile(file, 'moved\n');
+      }
+    }
+    commitAll(other);
+    if (remote) {
+      git(other, 'push', '-q', 'origin', 'main');
+    }
+  };
+
+  const setUp = async ({ remote = true } = {}) => {
+    repo = await project(base, 'app');
+    if (remote) {
+      git(base, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
+      // Absolute: audit-ship pushes from a worktree somewhere else.
+      git(repo, 'remote', 'add', 'origin', path.join(base, 'origin.git'));
+      git(repo, 'push', '-q', 'origin', 'main');
+    }
+    await writeJson(path.join(out, 'goal.json'), {
+      kind: 'pickup',
+      version: TO,
+    });
+    await writeJson(path.join(out, 'plan.json'), planOf('app'));
+    await writeJson(path.join(out, 'recipes.json'), {
+      'app/package-lock.json': [
+        ['uninstall', 'mikey-pro'],
+        ['install', '-D', `./vendor/mikey-pro-${TO}.tgz`],
+      ],
+    });
+    expect(ship('verify')).toBe('ok   app\n');
+  };
+
+  // The redone branch: the new base's package files plus the recipe.
+  const expectRedone = (cwd) => {
+    const manifest = JSON.parse(git(cwd, 'show', `${branch}:package.json`));
+
+    expect(manifest.version).toBe('1.0.1');
+    expect(manifest.devDependencies['mikey-pro']).toContain(TO);
+    git(cwd, 'merge-base', '--is-ancestor', 'main', branch);
+  };
+
+  beforeEach(async () => {
+    base = await mkdtemp(path.join(os.tmpdir(), 'ship-stale-'));
+    out = path.join(base, 'out');
+    log = path.join(base, 'calls');
+    // cicd cannot queue a repo with no CI, so it names the merge command.
+    const stubs = {
+      cicd: "echo 'gitea-api --repo a/b merge-pr 7'; exit 2",
+      'gitea-api': `echo "$*" >> "${log}"; echo '"number": 7'`,
+    };
+    for (const [name, body] of Object.entries(stubs)) {
+      const file = path.join(base, 'bin', name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, `#!/bin/sh\n${body}\n`);
+      await chmod(file, 0o755);
+    }
+    process.env.PATH = `${path.join(base, 'bin')}:${originalPath}`;
+  });
+
+  afterEach(async () => {
+    process.env.PATH = originalPath;
+    await rm(base, { force: true, recursive: true });
+  });
+
+  it('pushes nothing, and verifies again from the new base', async () => {
+    await setUp();
+    await moveBase(['package.json', 'package-lock.json']);
+
+    expect(ship('open')).toBe(held);
+    expect(origin('branch', '--list', branch)).toBe('');
+    await expect(calls()).resolves.toBe('');
+    expect(settled('open', await result('open'))).toBe(false);
+    expect(settled('verify', await result('verify'))).toBe(false);
+
+    expect(ship('verify')).toBe('ok   app\n');
+    git(repo, 'merge', '-q', '--ff-only', 'origin/main');
+    expectRedone(repo);
+    ship('open');
+
+    expect(origin('rev-parse', branch)).toBe(
+      git(repo, 'rev-parse', branch).trim(),
+    );
+  }, 300_000);
+
+  it('opens as usual when only other files moved', async () => {
+    await setUp();
+    await moveBase(['notes.txt']);
+
+    expect(ship('open')).toBe('HELD app PR 7 waits for the merge phase\n');
+    expect(origin('branch', '--list', branch)).toContain(branch);
+  }, 300_000);
+
+  it('merges nothing, and redoes a pushed branch without forcing', async () => {
+    await setUp();
+    ship('open');
+    const pushed = origin('rev-parse', branch);
+    await moveBase(['package.json', 'package-lock.json']);
+
+    expect(ship('merge')).toBe(held);
+    await expect(calls()).resolves.not.toContain('merge-pr');
+    expect(settled('merge', await result('merge'))).toBe(false);
+    expect(settled('open', await result('open'))).toBe(false);
+
+    expect(ship('verify')).toBe('ok   app\n');
+    ship('open');
+    git(repo, 'merge', '-q', '--ff-only', 'origin/main');
+    expectRedone(path.join(base, 'origin.git'));
+    // Throws unless the old push is still part of the branch.
+    origin('merge-base', '--is-ancestor', pushed, branch);
+
+    expect(ship('merge')).toBe('ok   app\n');
+    await expect(calls()).resolves.toContain('merge-pr 7');
+  }, 300_000);
+
+  it('holds a repo with no remote the same way', async () => {
+    await setUp({ remote: false });
+    await moveBase(['package.json', 'package-lock.json'], { remote: false });
+
+    expect(ship('open')).toBe(held);
+    expect(ship('verify')).toBe('ok   app\n');
+    expectRedone(repo);
+    expect(ship('open')).toBe('ok   app\n');
+  }, 300_000);
+});
+
 describe('lint across folders', () => {
   let directory;
 

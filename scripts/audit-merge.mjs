@@ -1,10 +1,25 @@
 // The merge phase of audit-ship: the pull requests `cicd ready` could not queue
 // (a repo with no CI, or one on GitHub). Merges only a branch that changes
-// manifests and lockfiles, still at the commit that was verified.
+// manifests and lockfiles, still at the commit that was verified, and only while
+// the base's package files are the ones it was verified on.
 import { attempt } from './audit-lint.mjs';
 import { git } from './audit-sweep.mjs';
 
 const MANIFEST = /(?:^|\/)package(?:-lock)?\.json$/u;
+
+/**
+ * Why the branch must be verified again, else null: `ref`, the base, changed
+ * package files since `head` left it. Git can merge two lockfile changes without
+ * a conflict and leave one that does not install.
+ */
+export const baseMoved = async (tree, ref, head = 'HEAD') => {
+  const range = `${head}...${ref}`;
+  const changed = await git(tree, 'diff', '--name-only', range);
+  const files = changed.split('\n').filter((file) => MANIFEST.test(file));
+  return files.length > 0
+    ? `the base's package files moved since verify: ${files.join(', ')}; run verify again`
+    : null;
+};
 
 // Why the branch is not the one that was verified, else null.
 const branchProblem = async (tree, { base }, branch) => {
@@ -67,10 +82,15 @@ const gateProblem = async (tree, opened, verified) => {
 };
 
 export const mergeRepo = async ({ branch, opened, tree, verified }) => {
+  const result = { name: opened.name, pr: opened.pr, repo: opened.repo };
+  await git(tree, 'fetch', '--quiet', 'origin');
+  const moved = await baseMoved(tree, `origin/${verified.base}`);
+  if (moved) {
+    return { ...result, held: [moved], stale: true };
+  }
   const why =
     (await branchProblem(tree, verified, branch)) ??
     (await gateProblem(tree, opened, verified));
-  const result = { name: opened.name, pr: opened.pr, repo: opened.repo };
   if (why) {
     return { ...result, held: [why] };
   }

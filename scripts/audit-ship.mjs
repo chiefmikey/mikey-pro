@@ -12,6 +12,11 @@
 //   merge:  merge what `open` could not queue: a Gitea repo with no CI, or a
 //           GitHub repo once its checks are green. Only manifest and lockfile
 //           changes go in.
+//   Before `open` pushes and before `merge` merges, the base is fetched. If any
+//   package.json or package-lock.json on it changed since verify, the repo is
+//   held: run verify again, then open. That verify starts from the new base. A
+//   branch already pushed gets the base merged into it, so the next push is a
+//   normal one.
 //   status: ask each pull request whether it merged; exit 1 while any has not.
 //
 //   node scripts/audit-ship.mjs verify|open|merge|status --plan DIR
@@ -28,7 +33,8 @@
 //
 // A repo with a result file under DIR/results is not done again, except after a
 // verify that ran out of time, an open that neither queued the pull request
-// nor printed its merge command, or a merge that was held.
+// nor printed its merge command, a merge that was held, or a hold because the
+// base's package files moved.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -36,7 +42,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { attempt, readJson } from './audit-lint.mjs';
-import { mergeRepo, openGithubPull } from './audit-merge.mjs';
+import { baseMoved, mergeRepo, openGithubPull } from './audit-merge.mjs';
 import { git, pool } from './audit-sweep.mjs';
 import {
   gitWithHooks,
@@ -88,6 +94,11 @@ const openRepo = async ({ goal, out, outcome, urgent }) => {
     .slice(-2)
     .join('/');
   const result = { name, repo: outcome.repo };
+  await git(tree, 'fetch', '--quiet', 'origin');
+  const moved = await baseMoved(tree, `origin/${outcome.base}`);
+  if (moved) {
+    return { ...result, held: [moved], stale: true };
+  }
   await gitWithHooks(tree, 'push', '--quiet', '-u', 'origin', goal.branch);
   if (remote.includes('github.com')) {
     const { error, number } = await openGithubPull(tree, name, [
@@ -158,8 +169,8 @@ const openRepo = async ({ goal, out, outcome, urgent }) => {
 
 const SETTLED = {
   merge: (saved) => Boolean(saved.queued),
-  open: (saved) => Boolean(saved.queued || saved.mergeCommand),
-  verify: (saved) => !saved.timedOut,
+  open: (saved) => !saved.stale && Boolean(saved.queued || saved.mergeCommand),
+  verify: (saved) => !saved.timedOut && !saved.stale,
 };
 
 /** Whether a saved result stands, or the phase is worth running again. */
@@ -223,6 +234,10 @@ const mergeLocal = async (root, { base, repo }, { branch }) => {
   if (current !== base) {
     return { note: `checkout is on ${current}, not ${base}`, repo };
   }
+  const moved = await baseMoved(checkout, base, branch);
+  if (moved) {
+    return { held: [moved], repo, stale: true };
+  }
   await gitWithHooks(checkout, 'merge', '--ff-only', '--quiet', branch);
   return { local: true, queued: true, repo };
 };
@@ -252,6 +267,21 @@ const readResult = async (out, step, plan) => {
   const file = resultFile(out, step, plan);
   return existsSync(file) ? readJson(file) : {};
 };
+
+// The base moved under these: neither may stand, so verify and open run again.
+const expire = (out, plan) =>
+  Promise.all(
+    ['verify', 'open'].map(async (step) => {
+      const saved = await readResult(out, step, plan);
+      if (saved.repo) {
+        const file = resultFile(out, step, plan);
+        await writeFile(
+          file,
+          JSON.stringify({ ...saved, stale: true }, null, 2),
+        );
+      }
+    }),
+  );
 
 const reportStatus = async ({ jobs, out, plans }) => {
   const states = [];
@@ -329,20 +359,27 @@ const summaryLine = (plan, result) => {
 const runPhase = async (plan, context) => {
   const { out, phase } = context;
   const file = resultFile(out, phase, plan);
-  if (existsSync(file) && settled(phase, await readJson(file))) {
+  const saved = await readResult(out, phase, plan);
+  if (existsSync(file) && settled(phase, saved)) {
     return;
   }
+  const redo = phase === 'verify' && saved.stale;
   let result;
   try {
-    result = await PHASES[phase](plan, context);
+    result = await PHASES[phase](plan, { ...context, redo });
   } catch (error) {
     result = {
       held: [(error.stderr || error.message).trim().slice(-600)],
       repo: plan.repo,
+      // A redo that broke is still a redo next time.
+      stale: redo,
     };
   }
   if (result === null) {
     return;
+  }
+  if (result.stale && phase !== 'verify') {
+    await expire(out, plan);
   }
   await writeFile(file, JSON.stringify(result, null, 2));
   console.log(summaryLine(plan, result));
