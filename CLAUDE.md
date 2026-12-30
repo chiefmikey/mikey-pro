@@ -7,7 +7,7 @@ Mikey Pro is an AI agent code quality guardrails suite — ESLint 10 flat config
 ## Tech Stack
 
 - **Language:** JavaScript (ESM modules, `"type": "module"`)
-- **Runtime:** Node.js >= 20
+- **Runtime:** Node.js ^22.18 || >=24
 - **Package Manager:** npm (`.npmrc` has `package-lock=false` for sub-packages)
 - **Testing:** Vitest (v4) with V8 coverage
 - **Linting:** ESLint 10 flat config (self-hosted — uses its own config)
@@ -31,7 +31,7 @@ configs/                  # Published packages (each has own package.json + node
   ruff-config/            # @mikey-pro/ruff-config + mikey-pro-ruff-config (PyPI) — Python guardrails
   index.js                # mikey-pro entry point — re-exports ESLint flat config from eslint-config/
   package.json            # mikey-pro unified base package (ESLint + Prettier + Stylelint)
-tests/                    # Vitest test suite (16 files, 253 tests)
+tests/                    # Vitest test suite (53 files, 951 tests)
   autofix.test.js         # Autofix safety — dangerous autofix patterns don't break code
   configs.test.js         # Config package structure / exports
   consumer-simulation.test.js # Simulated downstream consumer usage
@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.3.26), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.4.0), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -96,8 +96,9 @@ These values are hardcoded and must be bumped when new major versions release:
 
 - **React version** in `eslint-config-react/index.js` `settings.react.version: '19'` — update when React 20 releases. Cannot use `'detect'` because `eslint-plugin-react` 7.x uses `context.getFilename()` which was removed in ESLint 10; detection crashes multiple rules.
 - **Python target** in `ruff-config/ruff.toml` `target-version = "py312"` — update when targeting newer Python versions
-- **Node.js version** in `base-config.js` `n/no-unsupported-features/es-syntax` `version: '>=20.0.0'` — update when minimum Node version changes
-- **Stylelint line** — `mikey-pro` and `@mikey-pro/stylelint-config` peer `stylelint ^17` and pin `stylelint-config-recommended ^18`, `stylelint-config-html ^1` and `postcss-html ^1` as direct deps. stylelint 18, `stylelint-config-standard` 41, `stylelint-config-recommended` 19 and the v2 html/vue presets all require Node 22, so they move together only when the Node floor rises. Without the direct pins, `stylelint-config-recommended-vue`'s open ranges pull those Node 22 majors and fresh consumer installs warn or hang in npm resolution.
+- **Node.js version** in `base-config.js` `n/no-unsupported-features/es-syntax` `version: '>=22.18.0'` — update when minimum Node version changes
+- **Stylelint line** — `mikey-pro` and `@mikey-pro/stylelint-config` peer `stylelint ^17` and pin `stylelint-config-recommended ^18`. stylelint 18, `stylelint-config-standard` 41 and `-recommended` 19 are not adopted; move them together and on purpose.
+- **`stylelint-config/postcss-html/` is our copy of postcss-html 1.8.1** (ESM, htmlparser2 12): released versions pull a vulnerable domutils. `vue.js` replaces the html and vue presets, which peer it. Drop the copy once a release uses htmlparser2 11 or newer.
 
 ## Dangerous Autofix Patterns (Resolved)
 
@@ -126,7 +127,7 @@ A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it ru
 - **The project lints itself** — `eslint.config.js` at root imports from `./configs/eslint-config/index.js` directly (not the published package), so changes to the config are immediately reflected when linting
 - **`eslint-plugin-react` doesn't fully support ESLint 10** — version detection (`react.version: 'detect'`) crashes rules. Hardcode the React version instead.
 - **`eslint-import-resolver-typescript` is required** — without it, the TypeScript resolver config in `overrides.js` is dead code and all import-x rules produce false positives
-- **`eslint-plugin-compat` is pinned to exactly 7.0.1** — 7.0.2, a patch release, needs Node 22 while we declare 20.19.0. `tests/engines-floor.test.js` resolves a fresh production install and fails on any package above the floor; pin or replace the offender, never raise the floor to pass it.
+- **The Node floor is what a consumer's fresh install gets** — `^22.18 || >=24` because eslint and stylelint pull in `hookified` and `hashery`, which need 22.18. `tests/engines-floor.test.js` resolves each documented install on its own, peers checked (`--legacy-peer-deps=false`, or `npm test` hands down this repo's setting). A pin of ours protects consumers only for a package we import; under eslint or stylelint theirs nests beside it. Raise the floor on purpose, with the reason, never just to pass.
 - **Spread `all` presets only through `onlyKnown()`** — `unicorn`, `@typescript-eslint` and `jest` rules an upstream release adds stay off until listed in `configs/eslint-config/knownRules.js`; up to 10.3.26 a new upstream rule (`require-types-exports`, typescript-eslint 8.78) turned consumers red with no mikey-pro release. Update the plugins before a release, then decide each rule `tests/known-rules.test.js` names (check its autofix against the list above).
 - **Publishing order matters** — `mikey-pro` (unified base) must publish first since framework configs depend on it transitively. Use `npm run publish:all` or publish in order: mikey-pro, eslint-config, then framework configs.
 - **`prettier/prettier` needs an explicit parser per file type** — the rule does NOT infer the parser from the file extension. `base-config.js` sets `parser: 'babel'`, so every non-JS file type needs an override in `overrides.js` or it fails with a `Parsing error` _warning_ — which still exits 0, so formatting goes silently unenforced. This is exactly how the TS `import type` breakage in 10.3.4 and earlier went unnoticed. `tests/formatting.test.js` guards the resolution table.
@@ -143,13 +144,12 @@ A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it ru
 - **Jest file names are not only Jest's** — Playwright specs and `node:test` files match the same globs, so `skipOtherRunners` (`testRules.js`) silences every jest rule in a file that loads one at top level. `bun:test` files are skipped too, and `no-floating-promises` allows `node:test` calls. `tests/playwright-specs.test.js` and `tests/node-test-runner.test.js` guard it.
 - **Vitest projects get the jest plugin's correctness rules only** — `testRules.js` (imported by `overrides.js`) turns off every `flat/all` jest rule except an explicit keep-list (`VITEST_KEPT_JEST_RULES`) when `globalPackage` is `vitest`, and sets `jest/valid-expect` `maxArgs: 2` for Vitest's `expect(value, message)`. Without it, one real Vitest repo went from 36 to 18,604 errors (padding, hook and assertion-count style rules). Jest projects keep the full set. `tests/jest-global-package.test.js` guards both directions.
 - **Test files get Testing Library and jest-dom correctness rules only** — `testingLibraryRules` / `jestDomRules` in `testRules.js` keep `await-async-queries`, `await-async-utils`, `no-await-sync-queries`, `no-dom-import`, `no-unnecessary-act` and `no-wait-for-multiple-assertions`; every `jest-dom/prefer-*` and the rest of the testing-library set are off (style, and `no-manual-cleanup` is wrong when auto-cleanup is not active). Since `.tsx` joined the test globs in 10.3.6 the full sets put 548 errors on a repo that had 36 and 54 on one that had 0. For Vitest projects `jest/no-standalone-expect` (does not know `it.skipIf`, flags `afterEach` guards) and `jest/valid-describe-callback` (rejects `describe(name, { timeout }, fn)`) are also off. `tests/testingLibraryCorrectnessRules.test.js` guards both directions.
-- **The Node floor is held by exact pins, checked with peers installed** — `eslint-plugin-compat` and the cache chain under eslint and stylelint (`file-entry-cache`, `flat-cache`, `cacheable`, `@cacheable/utils`, `@cacheable/memory`, `qified`) are pinned because their newer releases need Node 22. Drop the pins only when the floor rises. `tests/engines-floor.test.js` passes `--legacy-peer-deps=false` itself: without it `npm test` hands down this repo's setting and no peer is checked.
 - **Stylesheets need `stylesheetParser` in their override** — ESLint's default parser reads CSS/SCSS/Less as JavaScript, so up to 10.3.20 every stylesheet in every consumer failed with a fatal parsing error and `prettier/prettier` never ran on it. The old file-type tests missed it because they linted `test-files/` through this repo's own `eslint.config.js`, which ignores that folder. `tests/file-types.test.js` now lints samples through the shipped config; a new file type gets a row there.
 - **`@typescript-eslint/non-nullable-type-assertion-style` stays off** — it demands the `!` that `no-non-null-assertion` forbids, so no form of the line passes. `tests/rules.test.js` guards it.
 - **Testing Library's "aggressive reporting" is off in projects that declare no `@testing-library/*`** (`testingLibrarySettingsFor`; `null`, not `''`, switches it back on) — otherwise react-dom's `root.render()` inside `act()` is reported as a Testing Library call. Projects that declare it keep the default, so wrappers such as `./test-utils` are still checked.
 - **Flat config has no `env`; test globals are declared by name** — `globals: { jest: true }` declares one global called `jest`, so up to 10.3.20 every unimported `describe`/`it`/`expect` was a `no-undef` error. The test overrides use `testGlobals` (Jest and Vitest sets together) from `testRules.js`. `tests/jest-global-package.test.js` guards it.
 - **Tool config files are on the devDependencies allowlist by name** — `eslint.config.*`, `prettier.config.*`, bundler configs and `esbuild.mjs` run at build time. Keep the list explicit, not `*.config.*`, so `src/app.config.ts` is still checked. `tests/false-alarms.test.js` guards both directions.
-- **`compat/compat` is off only for paths that cannot reach a browser** (`compatNodeCode`, `compatNodeScripts`: server, tests, configs, `scripts/` outside `src`/`public`/`static`/`assets`). A Node package laid out otherwise should set its own `browserslist` (for example `node >= 20`).
+- **`compat/compat` is off only for paths that cannot reach a browser** (`compatNodeCode`, `compatNodeScripts`: server, tests, configs, `scripts/` outside `src`/`public`/`static`/`assets`). A Node package laid out otherwise should set its own `browserslist` (for example `node >= 22`).
 - **`scss/operator-no-newline-after` stays off** — Prettier wraps a long `calc()` right after the operator, which that rule forbids. `tests/stylelint-and-comment-rules.test.js` guards it.
 - **TypeScript files outside the tsconfig `include` get their own program** (`typescriptParser.js`) — with `project: true` the parser alone reports a fatal error and nothing in the file is linted. Use `typescriptParser`, not `@typescript-eslint/parser`, in any override that sets `project`. Those programs share a per-tsconfig source cache and `oldProgram`; keep the linted text out of the cache.
 - **A parser wrapper passes on every upstream export** — `typescriptParser` / `typescriptScriptParser` spread `@typescript-eslint/parser`; consumers call `parser.clearCaches()`, which also has to drop the wrapper's own caches. `tests/typescript-parser-exports.test.js` guards it.

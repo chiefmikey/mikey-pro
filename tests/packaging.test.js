@@ -395,6 +395,41 @@ describe('Packaging & Publishing', () => {
     }
   });
 
+  // Every release of these pulls a domutils with high-severity advisories, so
+  // configs/stylelint-config carries its own copy of postcss-html
+  it.each(allPublishablePkgs)('%s depends on no postcss-html', (pkg) => {
+    const manifest = JSON.parse(
+      readFileSync(getConfigPkgJsonPath(pkg), 'utf8'),
+    );
+    const declared = Object.keys({
+      ...manifest.dependencies,
+      ...manifest.optionalDependencies,
+      ...manifest.peerDependencies,
+    });
+
+    expect(
+      declared.filter((name) =>
+        [
+          'postcss-html',
+          'stylelint-config-html',
+          'stylelint-config-recommended-vue',
+        ].includes(name),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it.each(['mikey-pro', 'stylelint-config'])(
+    '%s holds domutils at a release without advisories',
+    (pkg) => {
+      const manifest = JSON.parse(
+        readFileSync(getConfigPkgJsonPath(pkg), 'utf8'),
+      );
+
+      expect(manifest.dependencies.domutils).toBe('^4.1.0');
+      expect(manifest.dependencies.htmlparser2).toBe('^12.0.0');
+    },
+  );
+
   // A published `mikey-pro` installed inside a framework package shadows this
   // repo's, and every framework test then passes or fails on the last release.
   it.each(['angular', 'react', 'svelte', 'vue'])(

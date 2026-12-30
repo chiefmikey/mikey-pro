@@ -1,6 +1,6 @@
 {
   "name": "@mikey-pro/prettier-config",
-  "version": "10.3.29",
+  "version": "10.4.0",
   "description": "Mikey Pro Prettier configuration",
   "main": "index.js",
   "files": [
@@ -34,7 +34,7 @@
   "author": "Mikl Wolfe <wolfe@mikl.io> (https://mikl.io)",
   "type": "module",
   "engines": {
-    "node": ">=20.19.0",
+    "node": "^22.18 || >=24",
     "npm": ">=9.0.0"
   }
 }

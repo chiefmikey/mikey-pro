@@ -5,7 +5,7 @@
  * with its tags blanked out.
  */
 
-import postcssHtml from 'postcss-html';
+import postcssHtml from './postcss-html/index.js';
 
 const templateTag = /\{\{|\{%|<%|<\?/u;
 const wholeTags =

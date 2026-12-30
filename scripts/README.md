@@ -39,5 +39,5 @@ The script replicates the CI workflow steps:
 
 ## Requirements
 
-- Node.js 20+ (matches CI)
+- Node.js 22.18+ or 24+ (matches CI)
 - npm 9+ (matches CI)

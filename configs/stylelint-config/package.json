@@ -1,38 +1,35 @@
 {
   "name": "@mikey-pro/stylelint-config",
-  "version": "10.3.29",
+  "version": "10.4.0",
   "description": "Mikey Pro Stylelint configuration",
   "main": "index.js",
   "dependencies": {
-    "stylelint-config-html": "^1.1.0",
     "stylelint-config-recommended": "^18.0.0",
-    "stylelint-config-recommended-vue": "^1.6.1",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-config-standard-scss": "^17.0.0",
     "stylelint-declaration-strict-value": "^1.10.11",
     "stylelint-order": "^7.0.0",
     "stylelint-scss": "^7.0.0",
     "postcss": "^8.5.8",
-    "postcss-html": "^1.8.1",
     "postcss-scss": "^4.0.9",
-    "@cacheable/memory": "2.2.0",
-    "@cacheable/utils": "2.5.0",
-    "cacheable": "2.5.0",
-    "file-entry-cache": "11.1.5",
-    "flat-cache": "6.1.23",
-    "qified": "0.10.1"
+    "domutils": "^4.1.0",
+    "htmlparser2": "^12.0.0",
+    "js-tokens": "^9.0.0",
+    "postcss-safe-parser": "^6.0.0"
   },
   "peerDependencies": {
     "stylelint": "^17.0.0"
   },
   "type": "module",
   "engines": {
-    "node": ">=20.19.0",
+    "node": "^22.18 || >=24",
     "npm": ">=9.0.0"
   },
   "files": [
     "htmlSyntax.js",
     "index.js",
+    "postcss-html",
+    "vue.js",
     "README.md",
     "LICENSE"
   ],
