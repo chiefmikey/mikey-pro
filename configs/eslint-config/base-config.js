@@ -273,7 +273,7 @@ export const baseConfig = {
       'error',
       {
         ignores: ['modules', 'dynamicImport'],
-        version: '>=20.0.0',
+        version: '>=22.18.0',
       },
     ],
 

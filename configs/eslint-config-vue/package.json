@@ -55,7 +55,7 @@
   ],
   "author": "Mikl Wolfe <wolfe@mikl.io> (https://mikl.io)",
   "engines": {
-    "node": ">=20.19.0",
+    "node": "^22.18 || >=24",
     "npm": ">=9.0.0",
     "pnpm": ">=8.0.0",
     "yarn": ">=4.0.0"

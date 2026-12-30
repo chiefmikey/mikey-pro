@@ -98,7 +98,7 @@ jobs:
     strategy:
       matrix:
         # Prioritize latest Node (25) for latest features, test older versions for compatibility
-        node-version: [25, 22, 20]
+        node-version: [25, 24, 22]
 
     steps:
       - uses: actions/checkout@v7
