@@ -13,6 +13,7 @@ import { git } from './audit-sweep.mjs';
 import { compare, lockedVersions } from './pickup-sweep.mjs';
 
 const run = promisify(execFile);
+const MANIFEST = /(?:^|\/)package(?:-lock)?\.json$/u;
 const CLEARED = new Set(['clean', 'refresh', 'upgrade', 'recipe']);
 
 export const slug = (name) => name.replaceAll('/', '__');
@@ -250,6 +251,39 @@ const addWorktree = async (repo, tree, { branch, start }) => {
   );
 };
 
+// A verify being redone because the base moved: the worktree and branch are our
+// own earlier work. Both go; true when the branch had already been pushed.
+const discard = async (repo, tree, { branch, local }) => {
+  if (existsSync(tree)) {
+    await gitWithHooks(repo, 'worktree', 'remove', '--force', tree);
+  }
+  const existing = await git(repo, 'branch', '--list', branch);
+  if (existing.trim() !== '') {
+    await gitWithHooks(repo, 'branch', '-D', branch);
+  }
+  if (local) {
+    return false;
+  }
+  const head = `refs/heads/${branch}`;
+  const pushed = await git(repo, 'ls-remote', 'origin', head);
+  return pushed.trim() !== '';
+};
+
+// Brings the pushed branch up to the base with the base's own package files, for
+// the fix to be applied afresh, so that the next push is a normal one.
+const takeBase = async (tree, base, start) => {
+  const merge = ['merge', '--quiet', '--no-ff', '--no-commit', '-X', 'theirs'];
+  await gitWithHooks(tree, ...merge, start);
+  const differ = await git(tree, 'diff', '--name-only', start);
+  const files = differ.split('\n').filter((file) => MANIFEST.test(file));
+  if (files.length > 0) {
+    await git(tree, 'checkout', '--quiet', start, '--', ...files);
+    await gitWithHooks(tree, 'add', '--', ...files);
+  }
+  const message = `chore: merge ${base} to redo the package files`;
+  await gitWithHooks(tree, 'commit', '--quiet', '--allow-empty', '-m', message);
+};
+
 /** The default branch and the ref to build on; no remote means a local repo. */
 const startingPoint = async (repo) => {
   const remotes = await git(repo, 'remote');
@@ -330,9 +364,7 @@ const verifyLockfile = async (
 
 const commitChanges = async (tree, goal, outcome) => {
   const status = await git(tree, 'diff', '--name-only');
-  const changed = status
-    .split('\n')
-    .filter((file) => /(?:^|\/)package(?:-lock)?\.json$/u.test(file));
+  const changed = status.split('\n').filter((file) => MANIFEST.test(file));
   if (changed.length === 0) {
     outcome.held.push('nothing to change: the default branch is clean');
   } else {
@@ -342,7 +374,8 @@ const commitChanges = async (tree, goal, outcome) => {
   }
 };
 
-export const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
+export const verifyRepo = async (context) => {
+  const { goal, out, plan, recipes, redo, root } = context;
   const repo = path.join(root, plan.repo);
   const tree = path.join(out, 'wt', slug(plan.repo));
   const outcome = {
@@ -362,7 +395,13 @@ export const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
   }
   const { base, local, start } = await startingPoint(repo);
   Object.assign(outcome, { base, local });
-  await addWorktree(repo, tree, { branch: goal.branch, start });
+  const { branch } = goal;
+  const pushed = redo && (await discard(repo, tree, { branch, local }));
+  const from = pushed ? `origin/${branch}` : start;
+  await addWorktree(repo, tree, { branch, start: from });
+  if (pushed) {
+    await takeBase(tree, base, start);
+  }
   const workflows = await git(
     tree,
     'ls-files',
@@ -378,6 +417,7 @@ export const verifyRepo = async ({ goal, out, plan, recipes, root }) => {
   }
   if (ranOut.includes(true)) {
     outcome.timedOut = true;
+    outcome.stale = redo;
   }
   if (outcome.held.length === 0 && outcome.unverified.length === 0) {
     await commitChanges(tree, goal, outcome);

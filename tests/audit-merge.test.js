@@ -50,6 +50,16 @@ const template = async (directory) => {
   git(clone, 'switch', '-q', '-c', BRANCH);
 };
 
+// A commit on the remote's main that the bump branch has not seen.
+const moveBase = async (clone, file) => {
+  git(clone, 'switch', '-q', 'main');
+  await commit(clone, file);
+  git(clone, 'push', '-q', 'origin', 'main');
+  // Back to before the push, so only a fetch can show it.
+  git(clone, 'update-ref', 'refs/remotes/origin/main', 'main~1');
+  git(clone, 'switch', '-q', BRANCH);
+};
+
 const merge = (directory, { ci = false, github = false } = {}) =>
   mergeRepo({
     branch: BRANCH,
@@ -122,6 +132,26 @@ describe('audit-merge', () => {
 
     await expect(merge(directory)).resolves.toMatchObject({ queued: true });
     await expect(calls()).resolves.toBe('gitea-api --repo a/b merge-pr 7\n');
+  });
+
+  it('holds when the base changed package files since the branch', async () => {
+    const directory = await tree('stale', ['package.json']);
+    await moveBase(directory, 'package-lock.json');
+
+    await expect(merge(directory)).resolves.toMatchObject({
+      held: [
+        "the base's package files moved since verify: package-lock.json; run verify again",
+      ],
+      stale: true,
+    });
+    await expect(calls()).resolves.toBe('');
+  });
+
+  it('merges when the base changed other files only', async () => {
+    const directory = await tree('moved', ['package.json']);
+    await moveBase(directory, 'index.js');
+
+    await expect(merge(directory)).resolves.toMatchObject({ queued: true });
   });
 
   it('holds a branch that changes anything else', async () => {
