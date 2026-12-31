@@ -80,6 +80,7 @@ const fixture = {
 };
 
 let directory;
+const startDirectory = process.cwd();
 let eslint;
 // Lines the rule reports, per file
 const reported = {};
@@ -96,6 +97,10 @@ beforeAll(async () => {
       typeof content === 'string' ? content : JSON.stringify(content),
     );
   }
+  // Lint from the project root, as a user does: the config reads process.cwd()
+  // for tsconfigRootDir, and from elsewhere the tsconfig search depends on how
+  // long the two paths happen to be
+  process.chdir(directory);
   eslint = new ESLint({ cwd: directory, overrideConfigFile: configPath });
   // A directory argument, as a command line run has
   for (const { filePath, messages } of await eslint.lintFiles(['.'])) {
@@ -108,6 +113,7 @@ beforeAll(async () => {
 }, 240_000);
 
 afterAll(() => {
+  process.chdir(startDirectory);
   rmSync(directory, { force: true, recursive: true });
 });
 
