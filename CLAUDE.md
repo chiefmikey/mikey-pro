@@ -14,7 +14,7 @@ Mikey Pro is an AI agent code quality guardrails suite — ESLint 10 flat config
 - **Python Linting:** Ruff via `@mikey-pro/ruff-config` (also published to PyPI as `mikey-pro-ruff-config`)
 - **Formatting:** Prettier via `@mikey-pro/prettier-config`
 - **CSS Linting:** Stylelint via `@mikey-pro/stylelint-config`
-- **CI/CD:** GitHub Actions (ci, code-quality, security, release, auto-merge)
+- **CI/CD:** none runs. GitHub Actions is switched off for this repo, so `.github/workflows/` is inert. The gate before a merge is the full local suite (serial), and releases run from a maintainer machine.
 - **TypeScript:** tsconfig for type checking (ES2022 target, strict mode), but source is plain JS
 
 ## Architecture
