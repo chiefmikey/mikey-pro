@@ -58,6 +58,16 @@ export const lockedVersions = (text) => {
   });
 };
 
+// A key outside node_modules is a workspace directory. One above the lockfile is
+// a linked folder, never a workspace.
+export const workspacesOf = ({ packages = {} }) =>
+  Object.keys(packages).filter(
+    (key) =>
+      key !== '' &&
+      !key.startsWith('../') &&
+      !key.split('/').includes('node_modules'),
+  );
+
 /** The verdict for a repo and the lowest version that earns it. */
 export const classify = (versions, { defective = DEFECTIVE, min = MIN }) => {
   const sorted = versions.toSorted((a, b) => compare(a.version, b.version));

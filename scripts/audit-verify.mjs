@@ -10,7 +10,7 @@ import { climb, critical, runRecipe } from './audit-fix.mjs';
 import { attempt, lintCounts, readJson, rose } from './audit-lint.mjs';
 import { nodePinProblems } from './audit-node-pins.mjs';
 import { git } from './audit-sweep.mjs';
-import { compare, lockedVersions } from './pickup-sweep.mjs';
+import { compare, lockedVersions, workspacesOf } from './pickup-sweep.mjs';
 
 const run = promisify(execFile);
 const MANIFEST = /(?:^|\/)package(?:-lock)?\.json$/u;
@@ -26,22 +26,24 @@ const prettierIn = (directory) =>
   path.join(directory, 'node_modules/.bin/prettier');
 
 // npm rewrites a manifest in its own style, expanding short arrays. Only one
-// that prettier already agreed with is handed back to it.
+// that prettier already agreed with is handed back to it. npm writes only the
+// manifest beside the lockfile and its workspaces': a repo that stores packages
+// as data has tens of thousands more, and checking those takes hours.
 export const cleanManifests = async (directory) => {
   const clean = new Map();
   if (!existsSync(prettierIn(directory))) {
     return clean;
   }
-  const tracked = await git(directory, 'ls-files', '--', '*package.json');
-  for (const name of tracked.split('\n')) {
-    if (path.basename(name) === 'package.json') {
+  const lock = await readJson(path.join(directory, 'package-lock.json'));
+  for (const workspace of ['', ...workspacesOf(lock)]) {
+    const file = path.join(directory, workspace, 'package.json');
+    if (existsSync(file)) {
       const { code } = await attempt(directory, [
         prettierIn(directory),
         '--check',
-        name,
+        file,
       ]);
       if (code === 0) {
-        const file = path.join(directory, name);
         clean.set(file, await readFile(file, 'utf8'));
       }
     }

@@ -856,6 +856,9 @@ describe('manifest formatting', () => {
     await writeJson(path.join(repo, '.prettierrc.json'), PRETTIER_CONFIG);
     await writeFile(path.join(web(), 'package.json'), SHORT);
     await writeFile(nested(), SHORT);
+    await writeJson(path.join(web(), 'package-lock.json'), {
+      packages: { '': {}, 'apps/one': {}, 'node_modules/one': { link: true } },
+    });
     initRepo(repo);
     git(repo, 'add', '.prettierrc.json', 'web/package.json', 'web/apps');
     git(repo, 'commit', '-qm', 'init');
@@ -872,6 +875,19 @@ describe('manifest formatting', () => {
 
     expect(clean.size).toBe(2);
     await expect(read(nested())).resolves.toBe(SHORT);
+  });
+
+  it('checks only the manifests npm writes', async () => {
+    const stored = path.join(web(), 'packages/left-pad/1.0.0/package.json');
+    await mkdir(path.dirname(stored), { recursive: true });
+    await writeFile(stored, SHORT);
+    git(repo, 'add', 'web/packages');
+    const clean = await cleanManifests(web());
+
+    expect([...clean.keys()]).toStrictEqual([
+      path.join(web(), 'package.json'),
+      nested(),
+    ]);
   });
 
   it('leaves a manifest that was not clean as npm wrote it', async () => {

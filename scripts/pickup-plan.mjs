@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import semver from 'semver';
 
 import { git, pool } from './audit-sweep.mjs';
-import { compare } from './pickup-sweep.mjs';
+import { compare, workspacesOf } from './pickup-sweep.mjs';
 
 const SAVE_FLAGS = { dependencies: '--save-prod', devDependencies: '-D' };
 // The recipe installs neither: a plain install would leave them behind.
@@ -154,15 +154,7 @@ export const readManifests = async (repo, reference, lockfile) => {
         `${reference}:${path.posix.join(directory, file)}`,
       ),
     );
-  const { packages = {} } = await show(path.posix.basename(lockfile));
-  // A key outside node_modules is a workspace directory. One above the
-  // lockfile is a linked folder, never a workspace.
-  const workspaces = Object.keys(packages).filter(
-    (key) =>
-      key !== '' &&
-      !key.startsWith('../') &&
-      !key.split('/').includes('node_modules'),
-  );
+  const workspaces = workspacesOf(await show(path.posix.basename(lockfile)));
   return Promise.all(
     ['', ...workspaces].map(async (workspace) => ({
       manifest: await show(path.posix.join(workspace, 'package.json')),
