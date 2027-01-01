@@ -9,7 +9,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ESLint } from 'eslint';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import mikeyProConfig from '../configs/eslint-config/index.js';
 import { parseForESLint } from '../configs/eslint-config/typescriptParser.js';
@@ -193,6 +201,10 @@ describe('type names in TypeScript files', () => {
 });
 
 describe('TypeScript files outside the tsconfig include', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   const floating =
     'const wait = async (): Promise<void> => {};\nwait();\nexport {};\n';
 
@@ -240,6 +252,19 @@ describe('TypeScript files outside the tsconfig include', () => {
 
     expect(first).toBeDefined();
     expect(sourceOfShared('test/second.ts')).toBe(first);
+  });
+
+  it('reads a file the parser misses in its run-once mode', () => {
+    vi.stubEnv('TSESTREE_SINGLE_RUN', 'true');
+    write('src/included.ts', 'export {};\n');
+    write('test/once.ts', floating);
+    const { services } = parseForESLint(floating, {
+      filePath: path.join(project, 'test/once.ts'),
+      project: true,
+      tsconfigRootDir: project,
+    });
+
+    expect(services.program).toBeTruthy();
   });
 
   it('notices an imported file that changes between lints', async () => {
