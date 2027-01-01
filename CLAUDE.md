@@ -31,7 +31,7 @@ configs/                  # Published packages (each has own package.json + node
   ruff-config/            # @mikey-pro/ruff-config + mikey-pro-ruff-config (PyPI) — Python guardrails
   index.js                # mikey-pro entry point — re-exports ESLint flat config from eslint-config/
   package.json            # mikey-pro unified base package (ESLint + Prettier + Stylelint)
-tests/                    # Vitest test suite (53 files, 951 tests)
+tests/                    # Vitest test suite (56 files, 993 tests)
   autofix.test.js         # Autofix safety — dangerous autofix patterns don't break code
   configs.test.js         # Config package structure / exports
   consumer-simulation.test.js # Simulated downstream consumer usage

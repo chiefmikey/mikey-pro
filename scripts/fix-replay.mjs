@@ -63,7 +63,9 @@ const replay = async (repo, overrideConfigFile) => {
     broken: broken.map(({ filePath }) => path.relative(repo, filePath)),
     files: files.length,
     fixed: fixed.length,
-    unformatted: unformatted.length,
+    unformatted: unformatted.map(({ filePath }) =>
+      path.relative(repo, filePath),
+    ),
   };
 };
 
