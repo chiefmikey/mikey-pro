@@ -35,6 +35,16 @@ afterAll(() => {
   rmSync(repo, { force: true, recursive: true });
 });
 
+// Reports only when the config is loaded from inside the repo.
+const LOCATED_CONFIG = `import { realpathSync } from 'node:fs';
+if (process.cwd() !== realpathSync(import.meta.dirname)) {
+  throw new Error('loaded from elsewhere');
+}
+export default [{ languageOptions: { parser: { parse: () => {
+  throw new Error('unreadable');
+} } } }];
+`;
+
 describe('fix replay', () => {
   it('names a file the fix stops from parsing, and leaves it as it was', () => {
     const { status, stdout } = spawnSync(
@@ -46,5 +56,20 @@ describe('fix replay', () => {
     expect(JSON.parse(stdout)).toMatchObject({ broken: ['read.js'], files: 1 });
     expect(status).toBe(1);
     expect(readFileSync(path.join(repo, 'read.js'), 'utf8')).toBe(SOURCE);
+  });
+
+  it('runs inside the repo, and names a file it could not lint', () => {
+    writeFileSync(path.join(repo, 'located.config.mjs'), LOCATED_CONFIG);
+    const { status, stdout } = spawnSync(
+      process.execPath,
+      [script, '--config', path.join(repo, 'located.config.mjs'), repo],
+      { cwd: import.meta.dirname, encoding: 'utf8' },
+    );
+
+    expect(JSON.parse(stdout)).toMatchObject({
+      broken: [],
+      unchecked: ['read.js'],
+    });
+    expect(status).toBe(1);
   });
 });
