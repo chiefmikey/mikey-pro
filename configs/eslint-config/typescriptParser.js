@@ -23,9 +23,11 @@ const ts = createRequire(require.resolve('@typescript-eslint/parser'))(
   'typescript',
 );
 
-// The parser's three wordings (one tsconfig, several, one with references).
+// The parser's wordings: one tsconfig, several, one with references, and the one
+// it uses under `CI=true` or the ESLint command line when no
+// `extraFileExtensions` is set.
 const NOT_INCLUDED =
-  /(?:that TSConfig does not include this file|none of those TSConfigs include this file|uses project "references" and doesn't include)/u;
+  /(?:that TSConfig does not include this file|none of those TSConfigs include this file|uses project "references" and doesn't include|not found in any of the provided project\(s\))/u;
 
 const parseConfig = (configFile, system = ts.sys) => {
   const { config } = ts.readConfigFile(configFile, ts.sys.readFile);

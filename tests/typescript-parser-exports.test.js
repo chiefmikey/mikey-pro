@@ -60,6 +60,8 @@ const write = (relative, content) => {
 const typeOfCopy = (parser) => {
   const { ast, services } = parser.parseForESLint(linted, {
     ecmaFeatures: {},
+    // As the presets set it; without it `CI=true` changes how the parser works
+    extraFileExtensions: ['.vue', '.svelte'],
     filePath: path.join(directory, 'tools', 'use.ts'),
     project: true,
     tsconfigRootDir: directory,
