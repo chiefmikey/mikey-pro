@@ -18,6 +18,20 @@ const config = {
         parser: 'json',
       },
     },
+    // npm writes these with `JSON.stringify(value, null, 2)`; the `json` parser
+    // above joins their short arrays, which the next `npm install` undoes. Keep
+    // last: a later override wins.
+    {
+      files: [
+        'package.json',
+        'package-lock.json',
+        'npm-shrinkwrap.json',
+        'composer.json',
+      ],
+      options: {
+        parser: 'json-stringify',
+      },
+    },
   ],
   printWidth: 80,
   proseWrap: 'always',

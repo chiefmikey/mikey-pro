@@ -163,7 +163,8 @@ export const packageJson = {
   },
   rules: {
     ...mergeRules(jsoncPlugin.configs['flat/recommended-with-json']),
-    'prettier/prettier': ['warn', { parser: 'json' }],
+    // As npm writes it; `json` would join the short arrays
+    'prettier/prettier': ['warn', { parser: 'json-stringify' }],
   },
   settings: {
     'json/package-json-sort-order': [
