@@ -84,7 +84,7 @@ npm run ci:local          # Run CI checks locally
 - **Tests** use Vitest's `describe`/`it`/`expect`, with `globals: true` in vitest config
 - **Test files** use `import.meta.dirname` / `import.meta.filename` for path resolution
 - **Commit style:** conventional commits — `feat:`, `fix:`, `chore:`, `ci:`, `refactor:`, `test:`, `docs:`
-- **Version:** all packages share a single version (currently 10.4.0), bumped together via `scripts/bump-version.js`
+- **Version:** all packages share a single version (currently 10.4.1), bumped together via `scripts/bump-version.js`
 - **Publishing:** `mikey-pro` (unified base) published first, then framework configs and other scoped packages; ruff-config also published to PyPI
 - **Framework config imports:** framework configs import base components from `mikey-pro/eslint/base-config.js` and `mikey-pro/eslint/overrides.js` (NOT from `@mikey-pro/eslint-config/*`)
 - **Single source of truth:** all ESLint rules live in `base-config.js` (no separate rules.js)
@@ -126,6 +126,7 @@ A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it ru
 - **Sub-packages have their own node_modules** — each config in `configs/` manages its own dependencies separately. `npm run npm:install` handles all of them
 - **The project lints itself** — `eslint.config.js` at root imports from `./configs/eslint-config/index.js` directly (not the published package), so changes to the config are immediately reflected when linting
 - **`eslint-plugin-react` doesn't fully support ESLint 10** — version detection (`react.version: 'detect'`) crashes rules. Hardcode the React version instead.
+- **The React preset must peer `eslint ^10`** — its plugins peer ESLint up to 9, so up to 10.4.0 `npm install @mikey-pro/eslint-config-react eslint` put ESLint 9 at the root and 10 only nested, with no error. Documented installs say `eslint@^10`. `tests/engines-floor.test.js` checks the root major; `scripts/pickup-sweep.mjs` names a repo on an older one.
 - **`eslint-import-resolver-typescript` is required** — without it, the TypeScript resolver config in `overrides.js` is dead code and all import-x rules produce false positives
 - **The Node floor is what a consumer's fresh install gets** — `^22.18 || >=24` because eslint and stylelint pull in `hookified` and `hashery`, which need 22.18. `tests/engines-floor.test.js` resolves each documented install on its own, peers checked (`--legacy-peer-deps=false`, or `npm test` hands down this repo's setting). A pin of ours protects consumers only for a package we import; under eslint or stylelint theirs nests beside it. Raise the floor on purpose, with the reason, never just to pass.
 - **Spread `all` presets only through `onlyKnown()`** — `unicorn`, `@typescript-eslint` and `jest` rules an upstream release adds stay off until listed in `configs/eslint-config/knownRules.js`; up to 10.3.26 a new upstream rule (`require-types-exports`, typescript-eslint 8.78) turned consumers red with no mikey-pro release. Update the plugins before a release, then decide each rule `tests/known-rules.test.js` names (check its autofix against the list above).
