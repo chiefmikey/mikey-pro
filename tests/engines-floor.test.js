@@ -2,7 +2,8 @@
  * Every package a consumer gets from us must run on the lowest Node of each
  * branch of the range we declare. A caret range on a dependency lets a later
  * patch raise its floor, so this resolves what a fresh install would pick today
- * and reads each package's engines from the lockfile.
+ * and reads each package's engines from the lockfile. The same lockfiles show
+ * which ESLint major lands at the root of node_modules.
  *
  * Each install is resolved on its own, as a consumer types it. Installing all
  * our packages together lets an exact pin in one hoist to where eslint and
@@ -42,20 +43,32 @@ const floors = declared
 
 // The documented install commands, and each framework package on top of the
 // full one
-const tools = ['eslint', 'prettier', 'stylelint'];
+const tools = ['eslint@^10', 'prettier', 'stylelint'];
 const installs = [
   ['mikey-pro', ...tools],
   ...frameworks.flatMap((name) => [
     ['mikey-pro', `@mikey-pro/${name}`, ...tools],
-    [`@mikey-pro/${name}`, 'eslint', 'prettier'],
+    [`@mikey-pro/${name}`, 'eslint@^10', 'prettier'],
   ]),
-  ['@mikey-pro/eslint-config', 'eslint', 'prettier'],
+  // What a user gets who leaves the ESLint version to npm. The React plugins
+  // only accept ESLint 9 as a peer, which pulls an unpinned install down to it.
+  ['@mikey-pro/eslint-config-react', 'eslint', 'prettier'],
+  ['@mikey-pro/eslint-config-react'],
+  ['@mikey-pro/eslint-config', 'eslint@^10', 'prettier'],
   ['@mikey-pro/stylelint-config', 'stylelint'],
   ['@mikey-pro/prettier-config', 'prettier'],
   ['@mikey-pro/ruff-config'],
 ].map((names) => [names.join(' '), names]);
 
-const toolRanges = manifest('configs').peerDependencies;
+// A tool named without a version takes the range we declare, except ESLint,
+// where `npm install eslint` accepts any version.
+const toolRanges = { ...manifest('configs').peerDependencies, eslint: '*' };
+
+// 'eslint@^10' is ['eslint', '^10']; the @ of a scope is not a separator
+const parseSpec = (spec) => {
+  const at = spec.lastIndexOf('@');
+  return at > 0 ? [spec.slice(0, at), spec.slice(at + 1)] : [spec];
+};
 
 const pack = async (dir, work) => {
   const { stdout } = await run(
@@ -70,7 +83,9 @@ const pack = async (dir, work) => {
 const resolveInstall = async (names, ours, work) => {
   const cwd = mkdtempSync(path.join(work, 'consumer-'));
   const dependencies = Object.fromEntries(
-    names.map((name) => [name, ours[name] ?? toolRanges[name]]),
+    names
+      .map((spec) => parseSpec(spec))
+      .map(([name, range]) => [name, range ?? ours[name] ?? toolRanges[name]]),
   );
   writeFileSync(
     path.join(cwd, 'package.json'),
@@ -140,7 +155,8 @@ describe('declared Node floor', () => {
     const packages = resolved[command];
 
     // Guards against an empty or partial resolution passing by default
-    for (const name of names) {
+    for (const spec of names) {
+      const [name] = parseSpec(spec);
       expect(packages[`node_modules/${name}`]).toBeDefined();
     }
 
@@ -157,4 +173,17 @@ describe('declared Node floor', () => {
 
     expect(tooNew).toEqual([]);
   });
+
+  const bringsEslint = installs.filter(([, names]) =>
+    names.some((name) => /mikey-pro$|eslint/u.test(parseSpec(name)[0])),
+  );
+
+  it.each(bringsEslint)(
+    'puts ESLint 10 at the root: npm install %s',
+    (command) => {
+      const eslint = resolved[command]['node_modules/eslint'];
+
+      expect(eslint?.version).toMatch(/^10\./u);
+    },
+  );
 });

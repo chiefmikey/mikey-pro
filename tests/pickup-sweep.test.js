@@ -10,6 +10,7 @@ import {
   format,
   lockedVersions,
   normalizeUrl,
+  oldEslint,
   sweep,
 } from '../scripts/pickup-sweep.mjs';
 
@@ -38,6 +39,8 @@ const lockText = (version, extra = {}) =>
   JSON.stringify({
     packages: { '': {}, 'node_modules/mikey-pro': { version }, ...extra },
   });
+
+const eslint = (version) => ({ 'node_modules/eslint': { version } });
 
 let base;
 let root;
@@ -129,6 +132,58 @@ describe('pure parts', () => {
     expect(new Set(keys)).toStrictEqual(new Set(['github.com/owner/app']));
   });
 
+  it('flags an ESLint below 10 at the root, even with a 10 nested', () => {
+    const text = lockText('10.4.0', {
+      ...eslint('9.39.5'),
+      'node_modules/mikey-pro/node_modules/eslint': { version: '10.17.0' },
+    });
+
+    expect(oldEslint(text)).toStrictEqual([
+      { path: 'node_modules/eslint', version: '9.39.5' },
+    ]);
+  });
+
+  it('accepts ESLint 10, no ESLint, and repos without our ESLint rules', () => {
+    const noRules = JSON.stringify({
+      packages: {
+        '': {},
+        'node_modules/@mikey-pro/prettier-config': { version: '10.4.0' },
+        'node_modules/@mikey-pro/ruff-config': { version: '10.4.0' },
+        'node_modules/@mikey-pro/stylelint-config': { version: '10.4.0' },
+        ...eslint('9.39.5'),
+      },
+    });
+
+    expect(oldEslint(lockText('10.4.0', eslint('10.0.0')))).toStrictEqual([]);
+    expect(oldEslint(lockText('10.4.0'))).toStrictEqual([]);
+    expect(oldEslint(noRules)).toStrictEqual([]);
+  });
+
+  it('judges each workspace by the ESLint it resolves', () => {
+    const uses = { devDependencies: { '@mikey-pro/eslint-config-react': '*' } };
+    const workspaces = (rootVersion, ownVersion) =>
+      JSON.stringify({
+        packages: {
+          '': {},
+          'node_modules/@mikey-pro/eslint-config-react': { version: '10.4.0' },
+          ...eslint(rootVersion),
+          'packages/hoisted': uses,
+          'packages/own': uses,
+          'packages/own/node_modules/eslint': { version: ownVersion },
+          'packages/unrelated': {},
+          'packages/unrelated/node_modules/eslint': { version: '8.57.0' },
+        },
+      });
+
+    expect(oldEslint(workspaces('10.0.0', '10.0.0'))).toStrictEqual([]);
+    expect(oldEslint(workspaces('10.0.0', '9.39.5'))).toStrictEqual([
+      { path: 'packages/own/node_modules/eslint', version: '9.39.5' },
+    ]);
+    expect(oldEslint(workspaces('9.39.5', '10.0.0'))).toStrictEqual([
+      { path: 'node_modules/eslint', version: '9.39.5' },
+    ]);
+  });
+
   it('fails on a behind repo only from the deadline on', () => {
     const results = [{ errors: [], repo: 'a', verdict: { status: 'behind' } }];
     const deadline = '2026-06-15';
@@ -149,7 +204,7 @@ describe('sweep', () => {
 
     expect(results[0].verdict.status).toBe('current');
     expect(format(results)).toBe(
-      '1 current, 0 behind, 0 defective, 0 unread, 0 ignored',
+      '1 current, 0 behind, 0 defective, 0 unread, 0 ignored, 0 old-eslint',
     );
   });
 
@@ -158,7 +213,7 @@ describe('sweep', () => {
     await writeFile(path.join(repo, 'package-lock.json'), lockText('10.3.20'));
 
     expect(format(await sweep({ root }))).toBe(
-      'BEHIND app: mikey-pro@10.3.4 (package-lock.json)\n0 current, 1 behind, 0 defective, 0 unread, 0 ignored',
+      'BEHIND app: mikey-pro@10.3.4 (package-lock.json)\n0 current, 1 behind, 0 defective, 0 unread, 0 ignored, 0 old-eslint',
     );
   });
 
@@ -175,7 +230,18 @@ describe('sweep', () => {
 
     expect(ignored.status).toBe(0);
     expect(ignored.stdout).toBe(
-      '1 current, 0 behind, 0 defective, 0 unread, 1 ignored\n',
+      '1 current, 0 behind, 0 defective, 0 unread, 1 ignored, 0 old-eslint\n',
+    );
+  });
+
+  it('exits 1 and names the lockfile for an old ESLint beside a current mikey-pro', async () => {
+    await project('app', lockText('10.3.20', eslint('9.39.5')));
+
+    const { status, stdout } = cli();
+
+    expect(status).toBe(1);
+    expect(stdout).toBe(
+      'OLD-ESLINT app: eslint@9.39.5 (package-lock.json)\n1 current, 0 behind, 0 defective, 0 unread, 0 ignored, 1 old-eslint\n',
     );
   });
 
@@ -197,7 +263,7 @@ describe('sweep', () => {
 
     expect(results.map((result) => result.repo)).toStrictEqual(['plain']);
     expect(format(results)).toBe(
-      '0 current, 0 behind, 0 defective, 0 unread, 0 ignored',
+      '0 current, 0 behind, 0 defective, 0 unread, 0 ignored, 0 old-eslint',
     );
     expect(exitCode(results)).toBe(0);
   });

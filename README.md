@@ -8,16 +8,16 @@ AI agent code quality guardrails for JavaScript, TypeScript, React, Vue, Svelte,
 ## Install
 
 ```bash
-npm install --save-dev mikey-pro eslint prettier stylelint@^17
+npm install --save-dev mikey-pro eslint@^10 prettier stylelint@^17
 ```
 
 Framework projects — one install, base comes transitively:
 
 ```bash
-npm install --save-dev @mikey-pro/eslint-config-react eslint prettier    # React / Next.js
-npm install --save-dev @mikey-pro/eslint-config-vue eslint prettier      # Vue / Nuxt
-npm install --save-dev @mikey-pro/eslint-config-svelte eslint prettier   # Svelte / SvelteKit
-npm install --save-dev @mikey-pro/eslint-config-angular eslint prettier  # Angular
+npm install --save-dev @mikey-pro/eslint-config-react eslint@^10 prettier    # React / Next.js
+npm install --save-dev @mikey-pro/eslint-config-vue eslint@^10 prettier      # Vue / Nuxt
+npm install --save-dev @mikey-pro/eslint-config-svelte eslint@^10 prettier   # Svelte / SvelteKit
+npm install --save-dev @mikey-pro/eslint-config-angular eslint@^10 prettier  # Angular
 ```
 
 > **TypeScript 7 is not yet supported by typescript-eslint.** Keep `typescript` below 6.1 (for example `typescript@~6.0`) for linting until typescript-eslint adds TS 7 support.
