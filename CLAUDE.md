@@ -117,7 +117,11 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 - **`unicorn/number-literal-case`** — flips hex literals back and forth with prettier. Off.
 - **Rules whose fix ignores types** (`new Array(n)` to `Array.from` gives `unknown[]`, static class to object, `appendChild` to `append`, and more) stay on but only report in files a type checker reads: TypeScript, Vue, Svelte, `// @ts-check`. The list is `typeSafeFixes.js`; plain JavaScript keeps the fixes.
 
-A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it runs `--fix` over `tests/typed-autofix-cases.js` and type-checks the result. Add a sample for any fix that breaks types.
+- **`perfectionist/sort-named-imports` and `sort-destructure-keys`** — off. `simple-import-sort` and `perfectionist/sort-objects` order the same names differently, so the two fixes undid each other until ESLint gave up and left the file unformatted. One rule per list of names.
+
+**A reformat shares its pass with no other fix.** `eslint-plugin-prettier` reports each edit on its own, and ESLint applies whatever does not overlap, so `--fix` wrote files that did not parse two ways: half a reformat, and a trailing comma beside `unicorn/prefer-single-call` writing its own. `wholeFormatting.js` joins the edits into one fix ranging over the whole file; do not narrow that range or split it by line or statement. `tests/whole-formatting.test.js` guards it.
+
+A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it runs `--fix` over `tests/typed-autofix-cases.js` and type-checks the result. Add a sample for any fix that breaks types. Before releasing one, `node scripts/fix-replay.mjs <repo>...` replays the fix over real projects without writing and names every file it would stop from parsing.
 
 ## Common Mistakes to Avoid
 

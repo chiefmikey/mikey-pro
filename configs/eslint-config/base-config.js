@@ -30,10 +30,12 @@ import globals from 'globals';
 import { onlyKnown } from './knownRules.js';
 import { skipOtherRunners } from './testRules.js';
 import { guardTypedFixes } from './typeSafeFixes.js';
+import { keepFormattingWhole } from './wholeFormatting.js';
 
 skipOtherRunners(jest.rules);
 
 guardTypedFixes({ '@typescript-eslint': tsPlugin, unicorn });
+keepFormattingWhole(prettier);
 
 // A rule that needs type information throws on a file without it. This config
 // gives only TypeScript files that information, yet lints Markdown, JSON, YAML
@@ -368,15 +370,9 @@ export const baseConfig = {
     'no-with': 'warn',
     'object-shorthand': 'warn',
     'one-var': ['error', 'never'],
-    // Perfectionist rules for consistent ordering
-    'perfectionist/sort-named-imports': [
-      'error',
-      {
-        ignoreCase: true,
-        order: 'asc',
-        type: 'natural',
-      },
-    ],
+    // Perfectionist rules for consistent ordering. Named imports belong to
+    // simple-import-sort: sort-named-imports ordered `_x`, `a2` and `b as a`
+    // differently, and `--fix` flipped between the two until ESLint gave up.
     'perfectionist/sort-objects': [
       'error',
       {
@@ -461,7 +457,9 @@ export const baseConfig = {
     'sonarjs/prefer-object-literal': 'warn',
     'sonarjs/prefer-single-boolean-return': 'warn',
     'sonarjs/prefer-while': 'warn',
-    'sort-destructure-keys/sort-destructure-keys': 'warn',
+    // Off: perfectionist/sort-objects sorts destructured keys too, in another
+    // order, so the two fixes undid each other.
+    'sort-destructure-keys/sort-destructure-keys': 'off',
     'sort-imports': 'off',
 
     'sort-vars': 'warn',

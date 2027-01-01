@@ -551,3 +551,64 @@ describe('ESLint Auto-Fix — JavaScript keeps its fixes', () => {
     expect(result.fatalErrorCount).toBe(0);
   });
 });
+
+// A wildcard import is rewritten from its line down to its last use, which used
+// to cut a reformat in two and leave a `}` with no `{`.
+describe('ESLint Auto-Fix — a wide fix across a reformat', () => {
+  it('leaves TypeScript that still parses', async () => {
+    const filePath = writeTempTsFile('export {};\n');
+    const code = [
+      `import * as path from 'node:path';`,
+      ``,
+      `export function read(count: number, name: string): string {`,
+      `  let wants = '';`,
+      `  if (count > 0 && name.length > 0 && name.startsWith('own') && name !== path.sep)`,
+      `    {wants = 'own';}`,
+      `  return wants;`,
+      `}`,
+      ``,
+    ].join('\n');
+
+    try {
+      const result = await autofixText(code, filePath, coreConfigFile);
+
+      expect(result.fatalErrorCount).toBe(0);
+      expect(result.output).toContain("{\n    wants = 'own';\n  }");
+    } finally {
+      rmSync(filePath);
+    }
+  }, 10_000);
+});
+
+// Two rules that order the same names differently undo each other until ESLint
+// gives up, and whatever was still to be fixed (the formatting) is left.
+describe('ESLint Auto-Fix — one order for every list of names', () => {
+  const names = ['ZED', 'gamma', 'aB', 'ab', 'a10', 'a2', '_under', '$dollar'];
+
+  it.each([
+    [
+      'named imports',
+      `import { ${names} } from './x';\nexport default [${names}];\n`,
+    ],
+    [
+      'aliases',
+      `import { b as a, a as b } from './x';\nexport default [a, b];\n`,
+    ],
+    [
+      'destructured keys',
+      `const { ${names} } = globalThis;\nexport default [${names}];\n`,
+    ],
+  ])(
+    'settles %s and formats them',
+    async (_label, code) => {
+      const result = await autofixText(code, 'test-fix.js', coreConfigFile);
+
+      expect(
+        result.messages.filter((message) =>
+          /sort|prettier/u.test(message.ruleId),
+        ),
+      ).toStrictEqual([]);
+    },
+    10_000,
+  );
+});
