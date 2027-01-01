@@ -46,7 +46,7 @@ describe('File Type Support', () => {
 
   it.each([
     ['sample.js', 'export const a = 1;\n'],
-    ['package.json', '{ "name": "a" }\n'],
+    ['package.json', '{\n  "name": "a"\n}\n'],
     ['sample.jsonc', '{ "a": 1 }\n'],
     ['sample.json5', '{ a: 1 }\n'],
     ['sample.yaml', 'a: 1\n'],
