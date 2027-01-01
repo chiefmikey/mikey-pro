@@ -121,7 +121,9 @@ These rules were disabled in 10.3.0 because their autofix breaks code. If re-ena
 
 **A reformat shares its pass with no other fix.** `eslint-plugin-prettier` reports each edit on its own, and ESLint applies whatever does not overlap, so `--fix` wrote files that did not parse two ways: half a reformat, and a trailing comma beside `unicorn/prefer-single-call` writing its own. `wholeFormatting.js` joins the edits into one fix ranging over the whole file; do not narrow that range or split it by line or statement. `tests/whole-formatting.test.js` guards it.
 
-A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it runs `--fix` over `tests/typed-autofix-cases.js` and type-checks the result. Add a sample for any fix that breaks types. Before releasing one, `node scripts/fix-replay.mjs <repo>...` replays the fix over real projects without writing and names every file it would stop from parsing.
+A new fixable rule or plugin upgrade is judged by `tests/autofix.test.js`: it runs `--fix` over `tests/typed-autofix-cases.js` and type-checks the result. Add a sample for any fix that breaks types. Before releasing one, `node scripts/fix-replay.mjs <repo>...` replays the fix over real projects without writing and names every file it would stop from parsing, plus every file it could not lint. It refuses an install older than the declared ranges.
+
+**A broken fix can come from an old plugin a range still allows.** `eslint-plugin-import-x` below 4.20.4 (`no-duplicates` writes `import A, type { B }`) and `eslint-plugin-jest` below 29.18.2 (`prefer-spy-on` leaves a stray `(` on a cast) are floored out; `tests/fix-plugin-floors.test.js`. When a fix breaks on one machine only, compare plugin versions first and raise the floor.
 
 ## Common Mistakes to Avoid
 
