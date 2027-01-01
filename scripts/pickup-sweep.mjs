@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Reports which repos still lock an old mikey-pro on their default branch (not
-// the working tree). Exit 1: a defective version, or one behind on or after the
-// deadline. 2: something unread, nothing read, or bad arguments. Otherwise 0.
+// the working tree), or an ESLint below 10 beside it. Exit 1: a defective
+// version, an old ESLint, or a mikey-pro behind on or after the deadline.
+// 2: something unread, nothing read, or bad arguments. Otherwise 0.
 //
 //   node scripts/pickup-sweep.mjs [--root DIR] [--min X.Y.Z]
 //                                 [--defective X.Y.Z,...] [--deadline YYYY-MM-DD]
@@ -24,6 +25,10 @@ import {
 const MIN = '10.3.15';
 const DEFECTIVE = ['10.3.12', '10.3.13'];
 const PACKAGE = /(?:^|\/)node_modules\/(mikey-pro|@mikey-pro\/[^/]+)$/u;
+// Our packages that run on ESLint, as opposed to prettier, stylelint and ruff
+const lintsWithUs = (name) =>
+  name === 'mikey-pro' || name.startsWith('@mikey-pro/eslint-config');
+const ESLINT_MAJOR = 10;
 const VERSION = /^(\d+)\.(\d+)\.(\d+)(?=$|[+-])/u;
 
 const parseVersion = (version) => {
@@ -67,6 +72,52 @@ export const workspacesOf = ({ packages = {} }) =>
       !key.startsWith('../') &&
       !key.split('/').includes('node_modules'),
   );
+
+// The directories (`''` or ending in `/`) whose ESLint lints with our rules:
+// the root and workspaces that declare one of our ESLint packages. When none
+// declares one, it is wherever the package was installed for.
+const eslintUsers = (packages) => {
+  const declaring = Object.entries(packages).flatMap(([key, entry]) => {
+    const names = Object.keys({
+      ...entry.dependencies,
+      ...entry.devDependencies,
+    });
+    return !key.split('/').includes('node_modules') &&
+      names.some((name) => lintsWithUs(name))
+      ? [key && `${key}/`]
+      : [];
+  });
+  if (declaring.length > 0) {
+    return declaring;
+  }
+  return Object.keys(packages)
+    .filter((key) => lintsWithUs(PACKAGE.exec(key)?.[1] ?? ''))
+    .map((key) => key.slice(0, key.indexOf('node_modules/')));
+};
+
+// The nearest node_modules/eslint at or above a directory, as Node finds it. A
+// copy nested under one of our packages is not what the project runs.
+const eslintFrom = (packages, directory) => {
+  const parts = directory.split('/').filter(Boolean);
+  const candidates = Array.from({ length: parts.length + 1 }, (_, index) =>
+    [...parts.slice(0, parts.length - index), 'node_modules/eslint'].join('/'),
+  );
+  return candidates.find((key) => packages[key]);
+};
+
+/** Each ESLint below 10 that one of our packages is used with in a lockfile. */
+export const oldEslint = (text) => {
+  const { packages = {} } = JSON.parse(text);
+  const keys = eslintUsers(packages).map((directory) =>
+    eslintFrom(packages, directory),
+  );
+  return [...new Set(keys)].flatMap((key) => {
+    const version = packages[key]?.version;
+    return version && parseVersion(version)[0] < ESLINT_MAJOR
+      ? [{ path: key, version }]
+      : [];
+  });
+};
 
 /** The verdict for a repo and the lowest version that earns it. */
 export const classify = (versions, { defective = DEFECTIVE, min = MIN }) => {
@@ -145,6 +196,14 @@ const branchToRead = async (repo, remote, stale) => {
   throw new Error(`no default branch found on ${remote}`);
 };
 
+// The key is only there when something was found
+const addOldEslint = (result, text, lockfile) => {
+  const old = oldEslint(text).map((found) => ({ ...found, lockfile }));
+  if (old.length > 0) {
+    result.oldEslint = [...(result.oldEslint ?? []), ...old];
+  }
+};
+
 export const readRepo = async (repo, { fetch = true } = {}) => {
   const result = { errors: [], versions: [] };
   try {
@@ -170,6 +229,7 @@ export const readRepo = async (repo, { fetch = true } = {}) => {
         result.versions.push(
           ...lockedVersions(text).map((found) => ({ ...found, lockfile })),
         );
+        addOldEslint(result, text, lockfile);
       } catch (error) {
         result.errors.push(`${lockfile}: ${error.message.split('\n')[0]}`);
       }
@@ -246,10 +306,14 @@ export const sweep = async ({
 const count = (results, status) =>
   results.filter((result) => result.verdict?.status === status).length;
 
+const countOldEslint = (results) =>
+  results.filter((result) => result.oldEslint).length;
+
 export const exitCode = (results, { deadline, today } = {}) => {
   const overdue = Boolean(deadline) && today >= deadline;
   if (
     count(results, 'defective') > 0 ||
+    countOldEslint(results) > 0 ||
     (overdue && count(results, 'behind') > 0)
   ) {
     return 1;
@@ -261,9 +325,17 @@ export const exitCode = (results, { deadline, today } = {}) => {
   return unread || read.length === 0 ? 2 : 0;
 };
 
+// A workspace's own copy is named, so two in one lockfile stay apart
+const oldEslintLines = ({ oldEslint: found = [], repo }) =>
+  found.map(({ lockfile, path: key, version }) => {
+    const where = key === 'node_modules/eslint' ? '' : ` at ${key}`;
+    return `OLD-ESLINT ${repo}: eslint@${version} (${lockfile})${where}`;
+  });
+
 export const format = (results) => {
   const lines = [];
-  for (const { errors, repo, stale, verdict } of results) {
+  for (const result of results) {
+    const { errors, repo, stale, verdict } = result;
     for (const error of errors) {
       lines.push(`UNREAD ${repo}: ${error}`);
     }
@@ -276,6 +348,7 @@ export const format = (results) => {
         `${status.toUpperCase()} ${repo}: ${name}@${version} (${lockfile})`,
       );
     }
+    lines.push(...oldEslintLines(result));
   }
   // A repo with an unreadable lockfile is never counted as current.
   const current = results.filter(
@@ -285,7 +358,7 @@ export const format = (results) => {
   const unread = results.filter((result) => result.errors.length > 0).length;
   const ignored = results.filter((result) => result.ignored).length;
   lines.push(
-    `${current} current, ${count(results, 'behind')} behind, ${count(results, 'defective')} defective, ${unread} unread, ${ignored} ignored`,
+    `${current} current, ${count(results, 'behind')} behind, ${count(results, 'defective')} defective, ${unread} unread, ${ignored} ignored, ${countOldEslint(results)} old-eslint`,
   );
   return lines.join('\n');
 };
