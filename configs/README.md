@@ -19,6 +19,13 @@ npm install --save-dev @mikey-pro/eslint-config-svelte eslint@^10 prettier   # S
 npm install --save-dev @mikey-pro/eslint-config-angular eslint@^10 prettier  # Angular
 ```
 
+Already on ESLint 9? npm refuses to move the preset in place. Remove both, then install them together:
+
+```bash
+npm uninstall @mikey-pro/eslint-config-react eslint
+npm install --save-dev @mikey-pro/eslint-config-react@latest eslint@^10
+```
+
 > **TypeScript 7 is not yet supported by typescript-eslint.** Keep `typescript` below 6.1 (for example `typescript@~6.0`) for linting until typescript-eslint adds TS 7 support.
 
 ## Setup
