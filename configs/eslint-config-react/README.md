@@ -5,7 +5,14 @@ React-specific ESLint configuration extending the core Mikey Pro style guide.
 ## Installation
 
 ```bash
-npm install @mikey-pro/eslint-config-react
+npm install --save-dev @mikey-pro/eslint-config-react eslint@^10 prettier
+```
+
+Already on ESLint 9? npm refuses to move the preset in place. Remove both, then install them together:
+
+```bash
+npm uninstall @mikey-pro/eslint-config-react eslint
+npm install --save-dev @mikey-pro/eslint-config-react@latest eslint@^10
 ```
 
 ## Usage
